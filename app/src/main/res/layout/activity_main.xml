@@ -1,244 +1,883 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/cnt_fondo_app"
-    android:fillViewport="true">
+    android:background="@color/cnt_fondo_app">
 
-    <LinearLayout
+    <!-- PANEL PRINCIPAL DE LA APLICACIÓN -->
+    <ScrollView
+        android:id="@+id/panelPrincipal"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:layout_height="match_parent"
+        android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/cnt_azul_institucional"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingStart="20dp"
-            android:paddingTop="28dp"
-            android:paddingEnd="20dp"
-            android:paddingBottom="26dp">
+            android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@color/cnt_azul_profundo"
-                android:paddingStart="12dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="4dp"
-                android:text="CNT EP • SERVICIO AL CLIENTE"
-                android:textColor="@color/cnt_blanco"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="Diagnóstico Express"
-                android:textColor="@color/cnt_blanco"
-                android:textSize="24sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center"
-                android:text="Verificación automática de red móvil y APN"
-                android:textColor="@color/cnt_celeste_suave"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="16dp">
-
+            <!-- ENCABEZADO SUPERIOR CON LOGO DE CNT EN LA ESQUINA -->
             <LinearLayout
+                android:id="@+id/layoutEncabezado"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@color/cnt_alerta_fondo"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:background="@color/cnt_azul_institucional"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingTop="24dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="22dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="DIAGNÓSTICO DE APN"
-                    android:textColor="@color/cnt_azul_profundo"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:paddingEnd="12dp">
 
-                <TextView
-                    android:id="@+id/tvDiagnosticoApn"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Analizando estado de la red..."
-                    android:textColor="@color/cnt_alerta_texto"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@color/cnt_azul_profundo"
+                        android:paddingStart="10dp"
+                        android:paddingTop="3dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="3dp"
+                        android:text="CNT EP • SERVICIO AL CLIENTE"
+                        android:textColor="@color/cnt_blanco"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Diagnóstico Express"
+                        android:textColor="@color/cnt_blanco"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Asistente técnico de red móvil y APN"
+                        android:textColor="@color/cnt_celeste_suave"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- Logo institucional en esquina superior derecha -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
+                    app:cardBackgroundColor="@color/cnt_blanco"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="4dp">
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="Logo CNT EP"
+                        android:padding="5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/logo_cnt" />
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
+            <!-- CUERPO DE CONTENEDORES -->
             <LinearLayout
+                android:id="@+id/layoutContenido"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@color/cnt_blanco"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="14dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <!-- CONTENEDOR 1: RESPUESTA INTELIGENTE DE APN -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="PARÁMETROS DE RED DETECTADOS"
+                    app:cardBackgroundColor="@color/cnt_blanco"
+                    app:cardCornerRadius="14dp"
+                    app:cardElevation="2dp"
+                    app:strokeColor="@color/cnt_borde_tarjeta"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="1. EVALUACIÓN AUTOMÁTICA DE APN"
+                            android:textColor="@color/cnt_azul_profundo"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Este bloque comprueba si tu sesión de datos móviles tiene salida real a Internet o si requiere configurar el punto de acceso internet.cnt.net.ec."
+                            android:textColor="@color/cnt_texto_secundario"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/cvCajaEstadoApn"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            app:cardBackgroundColor="@color/cnt_alerta_fondo"
+                            app:cardCornerRadius="10dp"
+                            app:cardElevation="0dp"
+                            app:strokeColor="@color/cnt_alerta_texto"
+                            app:strokeWidth="1dp">
+
+                            <TextView
+                                android:id="@+id/tvDiagnosticoApn"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:padding="12dp"
+                                android:text="Verificando sesión de red móvil..."
+                                android:textColor="@color/cnt_alerta_texto"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- CONTENEDOR 2: PANEL DE RESULTADOS Y RESPUESTAS DE RED -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    app:cardBackgroundColor="@color/cnt_blanco"
+                    app:cardCornerRadius="14dp"
+                    app:cardElevation="2dp"
+                    app:strokeColor="@color/cnt_borde_tarjeta"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="2. PANEL DE RESULTADOS Y RESPUESTAS DE RED"
+                            android:textColor="@color/cnt_azul_institucional"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Muestra las respuestas técnicas leídas directamente de tu tarjeta SIM, radio celular e interfaz de conectividad del dispositivo."
+                            android:textColor="@color/cnt_texto_secundario"
+                            android:textSize="12sp" />
+
+                        <!-- Fila 1 de Resultados: Operador y Estado SIM -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal"
+                            android:weightSum="2">
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginEnd="5dp"
+                                android:layout_weight="1"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="10dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/cnt_borde_tarjeta"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="10dp">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="OPERADOR / PLMN"
+                                        android:textColor="@color/cnt_azul_institucional"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvOperador"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Cargando..."
+                                        android:textColor="@color/cnt_texto_principal"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="Red móvil registrada"
+                                        android:textColor="@color/cnt_texto_secundario"
+                                        android:textSize="10sp" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="5dp"
+                                android:layout_weight="1"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="10dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/cnt_borde_tarjeta"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="10dp">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="ESTADO DE SIM"
+                                        android:textColor="@color/cnt_azul_institucional"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvEstadoSim"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Cargando..."
+                                        android:textColor="@color/cnt_texto_principal"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="Lectura física del chip"
+                                        android:textColor="@color/cnt_texto_secundario"
+                                        android:textSize="10sp" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+
+                        <!-- Fila 2 de Resultados: Tecnología y Datos Móviles -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal"
+                            android:weightSum="2">
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginEnd="5dp"
+                                android:layout_weight="1"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="10dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/cnt_borde_tarjeta"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="10dp">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="TECNOLOGÍA DE RED"
+                                        android:textColor="@color/cnt_azul_institucional"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvTecnologiaRed"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Cargando..."
+                                        android:textColor="@color/cnt_texto_principal"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="Generación celular activa"
+                                        android:textColor="@color/cnt_texto_secundario"
+                                        android:textSize="10sp" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="5dp"
+                                android:layout_weight="1"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="10dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/cnt_borde_tarjeta"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="10dp">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="DATOS MÓVILES"
+                                        android:textColor="@color/cnt_azul_institucional"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvDatosMoviles"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Cargando..."
+                                        android:textColor="@color/cnt_texto_principal"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="Interruptor del teléfono"
+                                        android:textColor="@color/cnt_texto_secundario"
+                                        android:textSize="10sp" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+
+                        <!-- Fila 3 de Resultados: Señal y Conexión Activa -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal"
+                            android:weightSum="2">
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginEnd="5dp"
+                                android:layout_weight="1"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="10dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/cnt_borde_tarjeta"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="10dp">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="CALIDAD DE SEÑAL"
+                                        android:textColor="@color/cnt_azul_institucional"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvCalidadSenal"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Cargando..."
+                                        android:textColor="@color/cnt_texto_principal"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="Nivel de cobertura actual"
+                                        android:textColor="@color/cnt_texto_secundario"
+                                        android:textSize="10sp" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="5dp"
+                                android:layout_weight="1"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="10dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/cnt_borde_tarjeta"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="10dp">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="CONEXIÓN ACTIVA"
+                                        android:textColor="@color/cnt_azul_institucional"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvConexionActiva"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Cargando..."
+                                        android:textColor="@color/cnt_texto_principal"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="Salida actual a Internet"
+                                        android:textColor="@color/cnt_texto_secundario"
+                                        android:textSize="10sp" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- CONTENEDOR 3: 4 BOTONES COMO TARJETAS DE PRESENTACIÓN EN 1 SOLA FILA -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    app:cardBackgroundColor="@color/cnt_blanco"
+                    app:cardCornerRadius="14dp"
+                    app:cardElevation="2dp"
+                    app:strokeColor="@color/cnt_borde_tarjeta"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="3. ACCIONES RÁPIDAS Y ASISTENCIA"
+                            android:textColor="@color/cnt_azul_profundo"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Selecciona una tarjeta para refrescar datos, configurar tu red o reportar a soporte."
+                            android:textColor="@color/cnt_texto_secundario"
+                            android:textSize="12sp" />
+
+                        <!-- Fila única con las 4 tarjetas de acción -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal"
+                            android:weightSum="4">
+
+                            <!-- Tarjeta 1: Actualizar Diagnóstico -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/cardBtnActualizar"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="12dp"
+                                app:cardElevation="2dp"
+                                app:strokeColor="@color/cnt_azul_profundo"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:minHeight="104dp"
+                                    android:orientation="vertical">
+
+                                    <View
+                                        android:layout_width="match_parent"
+                                        android:layout_height="5dp"
+                                        android:background="@color/cnt_azul_profundo" />
+
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:gravity="center"
+                                        android:orientation="vertical"
+                                        android:padding="6dp">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:background="@color/cnt_azul_profundo"
+                                            android:paddingStart="6dp"
+                                            android:paddingTop="2dp"
+                                            android:paddingEnd="6dp"
+                                            android:paddingBottom="2dp"
+                                            android:text="SYNC"
+                                            android:textColor="@color/cnt_blanco"
+                                            android:textSize="9sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="6dp"
+                                            android:gravity="center"
+                                            android:text="Actualizar"
+                                            android:textColor="@color/cnt_texto_principal"
+                                            android:textSize="11sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:gravity="center"
+                                            android:text="Diagnóstico"
+                                            android:textColor="@color/cnt_texto_secundario"
+                                            android:textSize="9sp" />
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <!-- Tarjeta 2: Configurar APN -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/cardBtnAbrirApn"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="2dp"
+                                android:layout_marginEnd="2dp"
+                                android:layout_weight="1"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="12dp"
+                                app:cardElevation="2dp"
+                                app:strokeColor="@color/cnt_azul_institucional"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:minHeight="104dp"
+                                    android:orientation="vertical">
+
+                                    <View
+                                        android:layout_width="match_parent"
+                                        android:layout_height="5dp"
+                                        android:background="@color/cnt_azul_institucional" />
+
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:gravity="center"
+                                        android:orientation="vertical"
+                                        android:padding="6dp">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:background="@color/cnt_azul_institucional"
+                                            android:paddingStart="6dp"
+                                            android:paddingTop="2dp"
+                                            android:paddingEnd="6dp"
+                                            android:paddingBottom="2dp"
+                                            android:text="APN"
+                                            android:textColor="@color/cnt_blanco"
+                                            android:textSize="9sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="6dp"
+                                            android:gravity="center"
+                                            android:text="Configurar"
+                                            android:textColor="@color/cnt_texto_principal"
+                                            android:textSize="11sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:gravity="center"
+                                            android:text="Copiar APN"
+                                            android:textColor="@color/cnt_texto_secundario"
+                                            android:textSize="9sp" />
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <!-- Tarjeta 3: Abrir Modo de Red -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/cardBtnModoRed"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="2dp"
+                                android:layout_marginEnd="2dp"
+                                android:layout_weight="1"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="12dp"
+                                app:cardElevation="2dp"
+                                app:strokeColor="@color/cnt_celeste_cian"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:minHeight="104dp"
+                                    android:orientation="vertical">
+
+                                    <View
+                                        android:layout_width="match_parent"
+                                        android:layout_height="5dp"
+                                        android:background="@color/cnt_celeste_cian" />
+
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:gravity="center"
+                                        android:orientation="vertical"
+                                        android:padding="6dp">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:background="@color/cnt_celeste_cian"
+                                            android:paddingStart="6dp"
+                                            android:paddingTop="2dp"
+                                            android:paddingEnd="6dp"
+                                            android:paddingBottom="2dp"
+                                            android:text="RED"
+                                            android:textColor="@color/cnt_blanco"
+                                            android:textSize="9sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="6dp"
+                                            android:gravity="center"
+                                            android:text="Abrir Modo"
+                                            android:textColor="@color/cnt_texto_principal"
+                                            android:textSize="11sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:gravity="center"
+                                            android:text="5G / 4G / 3G"
+                                            android:textColor="@color/cnt_texto_secundario"
+                                            android:textSize="9sp" />
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <!-- Tarjeta 4: Enviar Reporte -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/cardBtnEnviarWhatsapp"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="4dp"
+                                android:layout_weight="1"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground"
+                                app:cardBackgroundColor="@color/cnt_gris_caja"
+                                app:cardCornerRadius="12dp"
+                                app:cardElevation="2dp"
+                                app:strokeColor="@color/cnt_verde_whatsapp"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:minHeight="104dp"
+                                    android:orientation="vertical">
+
+                                    <View
+                                        android:layout_width="match_parent"
+                                        android:layout_height="5dp"
+                                        android:background="@color/cnt_verde_whatsapp" />
+
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:gravity="center"
+                                        android:orientation="vertical"
+                                        android:padding="6dp">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:background="@color/cnt_verde_whatsapp"
+                                            android:paddingStart="6dp"
+                                            android:paddingTop="2dp"
+                                            android:paddingEnd="6dp"
+                                            android:paddingBottom="2dp"
+                                            android:text="SAC"
+                                            android:textColor="@color/cnt_blanco"
+                                            android:textSize="9sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="6dp"
+                                            android:gravity="center"
+                                            android:text="Enviar"
+                                            android:textColor="@color/cnt_texto_principal"
+                                            android:textSize="11sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:gravity="center"
+                                            android:text="Reporte WA"
+                                            android:textColor="@color/cnt_texto_secundario"
+                                            android:textSize="9sp" />
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- ENLACE DE TRANSPARENCIA Y POLÍTICA DE PRIVACIDAD (REQUISITO PLAY STORE) -->
+                <TextView
+                    android:id="@+id/tvPoliticaPrivacidad"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginBottom="10dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:padding="10dp"
+                    android:text="Política de Privacidad y Uso de Permisos • CNT EP"
                     android:textColor="@color/cnt_azul_institucional"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="Operador / Código PLMN"
-                    android:textColor="@color/cnt_texto_secundario"
-                    android:textSize="12sp" />
-                <TextView
-                    android:id="@+id/tvOperador"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Cargando..."
-                    android:textColor="@color/cnt_texto_principal"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Estado de Tarjeta SIM"
-                    android:textColor="@color/cnt_texto_secundario"
-                    android:textSize="12sp" />
-                <TextView
-                    android:id="@+id/tvEstadoSim"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Cargando..."
-                    android:textColor="@color/cnt_texto_principal"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Tecnología de Red"
-                    android:textColor="@color/cnt_texto_secundario"
-                    android:textSize="12sp" />
-                <TextView
-                    android:id="@+id/tvTecnologiaRed"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Cargando..."
-                    android:textColor="@color/cnt_texto_principal"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Estado de Datos Móviles"
-                    android:textColor="@color/cnt_texto_secundario"
-                    android:textSize="12sp" />
-                <TextView
-                    android:id="@+id/tvDatosMoviles"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Cargando..."
-                    android:textColor="@color/cnt_texto_principal"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Calidad de Señal"
-                    android:textColor="@color/cnt_texto_secundario"
-                    android:textSize="12sp" />
-                <TextView
-                    android:id="@+id/tvCalidadSenal"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Cargando..."
-                    android:textColor="@color/cnt_texto_principal"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Conexión Activa"
-                    android:textColor="@color/cnt_texto_secundario"
-                    android:textSize="12sp" />
-                <TextView
-                    android:id="@+id/tvConexionActiva"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Cargando..."
-                    android:textColor="@color/cnt_texto_principal"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
             </LinearLayout>
-
-            <Button
-                android:id="@+id/btnActualizar"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="16dp"
-                android:backgroundTint="@color/cnt_azul_profundo"
-                android:text="Actualizar Diagnóstico"
-                android:textColor="@color/cnt_blanco"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnAbrirApn"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="@color/cnt_azul_institucional"
-                android:text="Configurar APN (Copia internet.cnt.net.ec)"
-                android:textColor="@color/cnt_blanco"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnModoRed"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="@color/cnt_celeste_cian"
-                android:text="Abrir Modo de Red (5G / 4G / 3G)"
-                android:textColor="@color/cnt_blanco"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnEnviarWhatsapp"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="20dp"
-                android:backgroundTint="@color/cnt_verde_whatsapp"
-                android:text="Enviar Reporte por WhatsApp a SAC"
-                android:textColor="@color/cnt_blanco"
-                android:textStyle="bold" />
-
         </LinearLayout>
+    </ScrollView>
+
+    <!-- CORTINA DE BIENVENIDA CON APARICIÓN DEL LOGO CNT -->
+    <LinearLayout
+        android:id="@+id/layoutCortina"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/cnt_azul_profundo"
+        android:clickable="true"
+        android:elevation="16dp"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp">
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardLogoCortina"
+            android:layout_width="150dp"
+            android:layout_height="150dp"
+            android:alpha="0"
+            app:cardBackgroundColor="@color/cnt_blanco"
+            app:cardCornerRadius="28dp"
+            app:cardElevation="10dp">
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Logo Institucional CNT EP"
+                android:padding="16dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/logo_cnt" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:id="@+id/tvTituloCortina"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:alpha="0"
+            android:gravity="center"
+            android:text="CNT Configuración Express"
+            android:textColor="@color/cnt_blanco"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvSubtituloCortina"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:alpha="0"
+            android:gravity="center"
+            android:text="Cargando módulos de diagnóstico..."
+            android:textColor="@color/cnt_celeste_suave"
+            android:textSize="13sp" />
     </LinearLayout>
-</ScrollView>
+
+</FrameLayout>
