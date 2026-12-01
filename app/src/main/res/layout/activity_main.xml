@@ -6,7 +6,7 @@
     android:layout_height="match_parent"
     android:background="@color/cnt_oscuro_fondo">
 
-    <!-- PANEL PRINCIPAL AJUSTADO A UNA SOLA PANTALLA SIN SCROLL -->
+    <!-- PANEL PRINCIPAL SIN SCROLL -->
     <LinearLayout
         android:id="@+id/panelPrincipal"
         android:layout_width="match_parent"
@@ -33,7 +33,7 @@
                 android:orientation="vertical"
                 android:paddingEnd="10dp">
 
-                <!-- Título CNT Servicio al Cliente más grande y con bordes redondeados -->
+                <!-- Título CNT Servicio al Cliente grande y con bordes redondeados -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -154,7 +154,7 @@
             android:orientation="vertical"
             android:padding="10dp">
 
-            <!-- CONTENEDOR 1: ALERTA Y DIAGNÓSTICO DE CONFIGURACIÓN (SIN CAMBIOS) -->
+            <!-- CONTENEDOR 1: ALERTA Y DIAGNÓSTICO DE CONFIGURACIÓN -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardContenedorAlerta"
                 android:layout_width="match_parent"
@@ -216,7 +216,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- CONTENEDOR 2: PANEL DE RESULTADOS RESTAURADO CON TARJETAS CENTRADAS Y COMPACTAS -->
+            <!-- CONTENEDOR 2: PANEL DE RESULTADOS CENTRADO -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardContenedorResultados"
                 android:layout_width="match_parent"
@@ -252,7 +252,7 @@
                         android:textColor="@color/cnt_oscuro_subtexto"
                         android:textSize="11sp" />
 
-                    <!-- Fila 1: Operador y Estado SIM -->
+                    <!-- Fila 1 -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -278,10 +278,7 @@
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:paddingStart="6dp"
-                                android:paddingTop="6dp"
-                                android:paddingEnd="6dp"
-                                android:paddingBottom="6dp">
+                                android:padding="6dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -334,10 +331,7 @@
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:paddingStart="6dp"
-                                android:paddingTop="6dp"
-                                android:paddingEnd="6dp"
-                                android:paddingBottom="6dp">
+                                android:padding="6dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -374,7 +368,7 @@
                         </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
 
-                    <!-- Fila 2: Tecnología y Datos Móviles -->
+                    <!-- Fila 2 -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -400,10 +394,7 @@
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:paddingStart="6dp"
-                                android:paddingTop="6dp"
-                                android:paddingEnd="6dp"
-                                android:paddingBottom="6dp">
+                                android:padding="6dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -456,10 +447,7 @@
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:paddingStart="6dp"
-                                android:paddingTop="6dp"
-                                android:paddingEnd="6dp"
-                                android:paddingBottom="6dp">
+                                android:padding="6dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -496,7 +484,7 @@
                         </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
 
-                    <!-- Fila 3: Calidad de Señal y Conexión Activa -->
+                    <!-- Fila 3 -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -522,10 +510,7 @@
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:paddingStart="6dp"
-                                android:paddingTop="6dp"
-                                android:paddingEnd="6dp"
-                                android:paddingBottom="6dp">
+                                android:padding="6dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -578,10 +563,7 @@
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:paddingStart="6dp"
-                                android:paddingTop="6dp"
-                                android:paddingEnd="6dp"
-                                android:paddingBottom="6dp">
+                                android:padding="6dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -620,7 +602,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- CONTENEDOR 3: 4 BOTONES COMPACTOS PINTADOS EN UNA FILA (SIN CAMBIOS) -->
+            <!-- CONTENEDOR 3: 4 BOTONES COMPACTOS PINTADOS EN UNA FILA -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardContenedorAcciones"
                 android:layout_width="match_parent"
