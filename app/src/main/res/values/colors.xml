@@ -5,12 +5,13 @@
     <color name="cnt_azul_institucional">#00549F</color>
     <color name="cnt_celeste_cian">#009FE3</color>
     <color name="cnt_celeste_suave">#E6F5FC</color>
+    <color name="cnt_celeste_logo">#169CE0</color>
 
-    <!-- Neutros y Contenedores -->
-    <color name="cnt_fondo_app">#EFF4F9</color>
+    <!-- Neutros y Contenedores (Modo Claro) -->
+    <color name="cnt_fondo_app">#EEF4F9</color>
     <color name="cnt_blanco">#FFFFFF</color>
     <color name="cnt_gris_caja">#F8FAFC</color>
-    <color name="cnt_texto_principal">#1E293B</color>
+    <color name="cnt_texto_principal">#0F172A</color>
     <color name="cnt_texto_secundario">#475569</color>
     <color name="cnt_borde_tarjeta">#CBD5E1</color>
 
@@ -18,8 +19,17 @@
     <color name="cnt_verde_whatsapp">#16A34A</color>
     <color name="cnt_verde_suave">#DCFCE7</color>
     <color name="cnt_verde_texto">#166534</color>
-    <color name="cnt_alerta_fondo">#FFFBEB</color>
-    <color name="cnt_alerta_texto">#92400E</color>
-    <color name="cnt_error_fondo">#FEF2F2</color>
-    <color name="cnt_error_texto">#991B1B</color>
+
+    <!-- Rojo Pastel para configuraciones o condiciones faltantes -->
+    <color name="cnt_rojo_pastel">#FFE4E6</color>
+    <color name="cnt_rojo_borde">#FDA4AF</color>
+    <color name="cnt_rojo_texto">#9F1239</color>
+
+    <!-- Modo Oscuro Corporativo -->
+    <color name="cnt_oscuro_fondo">#0B1220</color>
+    <color name="cnt_oscuro_superficie">#131E33</color>
+    <color name="cnt_oscuro_caja">#1B2A46</color>
+    <color name="cnt_oscuro_borde">#2A3F66</color>
+    <color name="cnt_oscuro_texto">#F1F5F9</color>
+    <color name="cnt_oscuro_subtexto">#94A3B8</color>
 </resources>
