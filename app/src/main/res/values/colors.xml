@@ -1,35 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Colores Institucionales CNT EP -->
+    <!-- Gama Corporativa CNT EP -->
+    <color name="cnt_azul_noche">#00264D</color>
     <color name="cnt_azul_profundo">#003B73</color>
     <color name="cnt_azul_institucional">#00549F</color>
     <color name="cnt_celeste_cian">#009FE3</color>
-    <color name="cnt_celeste_suave">#E6F5FC</color>
+    <color name="cnt_celeste_brillante">#38BDF8</color>
+    <color name="cnt_celeste_suave">#E0F2FE</color>
     <color name="cnt_celeste_logo">#169CE0</color>
 
-    <!-- Neutros y Contenedores (Modo Claro) -->
-    <color name="cnt_fondo_app">#EEF4F9</color>
+    <!-- Efecto Cristal (Encabezado y Telemetría) -->
+    <color name="cnt_cristal_fondo">#26FFFFFF</color>
+    <color name="cnt_cristal_borde">#4DFFFFFF</color>
+
+    <!-- Modo Claro Corporativo -->
+    <color name="cnt_fondo_app">#EAF1F8</color>
     <color name="cnt_blanco">#FFFFFF</color>
-    <color name="cnt_gris_caja">#F8FAFC</color>
+    <color name="cnt_gris_caja">#F4F8FC</color>
     <color name="cnt_texto_principal">#0F172A</color>
     <color name="cnt_texto_secundario">#475569</color>
     <color name="cnt_borde_tarjeta">#CBD5E1</color>
 
-    <!-- Estados de Diagnóstico y Acciones -->
-    <color name="cnt_verde_whatsapp">#16A34A</color>
-    <color name="cnt_verde_suave">#DCFCE7</color>
-    <color name="cnt_verde_texto">#166534</color>
+    <!-- Modo Oscuro Corporativo (Predeterminado) -->
+    <color name="cnt_oscuro_fondo">#08101E</color>
+    <color name="cnt_oscuro_superficie">#111C30</color>
+    <color name="cnt_oscuro_caja">#182742</color>
+    <color name="cnt_oscuro_borde">#263B5E</color>
+    <color name="cnt_oscuro_texto">#F8FAFC</color>
+    <color name="cnt_oscuro_subtexto">#94A3B8</color>
 
-    <!-- Rojo Pastel para configuraciones o condiciones faltantes -->
+    <!-- Estados Operativos y Alertas Pastel -->
+    <color name="cnt_verde_whatsapp">#16A34A</color>
+    <color name="cnt_verde_brillante">#4ADE80</color>
+    <color name="cnt_verde_suave">#DCFCE7</color>
+    <color name="cnt_verde_borde">#4ADE80</color>
+    <color name="cnt_verde_texto">#14532D</color>
+
     <color name="cnt_rojo_pastel">#FFE4E6</color>
     <color name="cnt_rojo_borde">#FDA4AF</color>
+    <color name="cnt_rojo_pulso">#E11D48</color>
     <color name="cnt_rojo_texto">#9F1239</color>
-
-    <!-- Modo Oscuro Corporativo -->
-    <color name="cnt_oscuro_fondo">#0B1220</color>
-    <color name="cnt_oscuro_superficie">#131E33</color>
-    <color name="cnt_oscuro_caja">#1B2A46</color>
-    <color name="cnt_oscuro_borde">#2A3F66</color>
-    <color name="cnt_oscuro_texto">#F1F5F9</color>
-    <color name="cnt_oscuro_subtexto">#94A3B8</color>
 </resources>
