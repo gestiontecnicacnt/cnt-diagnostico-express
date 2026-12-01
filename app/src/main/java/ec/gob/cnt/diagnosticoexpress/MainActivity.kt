@@ -16,7 +16,9 @@ import android.os.Looper
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -37,15 +39,40 @@ class MainActivity : AppCompatActivity() {
         private const val URL_POLITICA_PRIVACIDAD = "https://www.cnt.gob.ec"
         private const val PREFS_NAME = "cnt_diagnostico_prefs"
         private const val KEY_AVISO_MOSTRADO = "aviso_permiso_mostrado"
+        private const val KEY_MODO_OSCURO = "modo_oscuro_activo"
     }
 
     private val handlerCortina = Handler(Looper.getMainLooper())
     private var cortinaFinalizada = false
+    private var modoOscuroActivo = false
 
+    private lateinit var rootContainer: FrameLayout
+    private lateinit var panelPrincipal: ScrollView
     private lateinit var layoutCortina: LinearLayout
     private lateinit var cardLogoCortina: MaterialCardView
     private lateinit var tvTituloCortina: TextView
     private lateinit var tvSubtituloCortina: TextView
+
+    private lateinit var cardModoClaro: MaterialCardView
+    private lateinit var cardModoOscuro: MaterialCardView
+    private lateinit var tvModoClaro: TextView
+    private lateinit var tvModoOscuro: TextView
+
+    private lateinit var cardContenedorAlerta: MaterialCardView
+    private lateinit var cardContenedorResultados: MaterialCardView
+    private lateinit var cardContenedorAcciones: MaterialCardView
+
+    private lateinit var tvTituloContenedor1: TextView
+    private lateinit var tvDescContenedor1: TextView
+    private lateinit var tvTituloContenedor2: TextView
+    private lateinit var tvDescContenedor2: TextView
+    private lateinit var tvTituloContenedor3: TextView
+    private lateinit var tvDescContenedor3: TextView
+
+    private lateinit var tarjetasResultados: List<MaterialCardView>
+    private lateinit var textosPrincipalesResultados: List<TextView>
+    private lateinit var textosSecundariosResultados: List<TextView>
+    private lateinit var tvPoliticaPrivacidad: TextView
 
     private lateinit var cvCajaEstadoApn: MaterialCardView
     private lateinit var tvDiagnosticoApn: TextView
@@ -60,17 +87,20 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        modoOscuroActivo = prefs.getBoolean(KEY_MODO_OSCURO, false)
+
         configurarMargenesSistema()
         inicializarVistas()
-        configurarAccionesTarjetas()
+        aplicarTemaVisual()
+        configurarAcciones()
+        reproducirCortinaInicio()
+    }
 
-        if (savedInstanceState == null) {
-            animarCortinaInicio()
-        } else {
-            layoutCortina.visibility = View.GONE
-            cortinaFinalizada = true
-            iniciarFlujoDiagnostico(forzarSolicitud = false)
-        }
+    override fun onRestart() {
+        super.onRestart()
+        // Al volver a abrir la app tras cerrarla o salir de ella, reinicia y muestra la cortina
+        reproducirCortinaInicio()
     }
 
     override fun onResume() {
@@ -78,6 +108,12 @@ class MainActivity : AppCompatActivity() {
         if (cortinaFinalizada) {
             ejecutarDiagnostico()
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        handlerCortina.removeCallbacksAndMessages(null)
+        cortinaFinalizada = false
     }
 
     override fun onDestroy() {
@@ -93,10 +129,10 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val barras = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             encabezado.setPadding(
-                dpAPx(20),
-                barras.top + dpAPx(20),
-                dpAPx(20),
-                dpAPx(20)
+                dpAPx(18),
+                barras.top + dpAPx(18),
+                dpAPx(18),
+                dpAPx(18)
             )
             contenido.setPadding(
                 dpAPx(14),
@@ -113,10 +149,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun inicializarVistas() {
+        rootContainer = findViewById(R.id.rootContainer)
+        panelPrincipal = findViewById(R.id.panelPrincipal)
         layoutCortina = findViewById(R.id.layoutCortina)
         cardLogoCortina = findViewById(R.id.cardLogoCortina)
         tvTituloCortina = findViewById(R.id.tvTituloCortina)
         tvSubtituloCortina = findViewById(R.id.tvSubtituloCortina)
+
+        cardModoClaro = findViewById(R.id.cardModoClaro)
+        cardModoOscuro = findViewById(R.id.cardModoOscuro)
+        tvModoClaro = findViewById(R.id.tvModoClaro)
+        tvModoOscuro = findViewById(R.id.tvModoOscuro)
+
+        cardContenedorAlerta = findViewById(R.id.cardContenedorAlerta)
+        cardContenedorResultados = findViewById(R.id.cardContenedorResultados)
+        cardContenedorAcciones = findViewById(R.id.cardContenedorAcciones)
+
+        tvTituloContenedor1 = findViewById(R.id.tvTituloContenedor1)
+        tvDescContenedor1 = findViewById(R.id.tvDescContenedor1)
+        tvTituloContenedor2 = findViewById(R.id.tvTituloContenedor2)
+        tvDescContenedor2 = findViewById(R.id.tvDescContenedor2)
+        tvTituloContenedor3 = findViewById(R.id.tvTituloContenedor3)
+        tvDescContenedor3 = findViewById(R.id.tvDescContenedor3)
 
         cvCajaEstadoApn = findViewById(R.id.cvCajaEstadoApn)
         tvDiagnosticoApn = findViewById(R.id.tvDiagnosticoApn)
@@ -126,9 +180,113 @@ class MainActivity : AppCompatActivity() {
         tvDatosMoviles = findViewById(R.id.tvDatosMoviles)
         tvCalidadSenal = findViewById(R.id.tvCalidadSenal)
         tvConexionActiva = findViewById(R.id.tvConexionActiva)
+        tvPoliticaPrivacidad = findViewById(R.id.tvPoliticaPrivacidad)
+
+        tarjetasResultados = listOf(
+            findViewById(R.id.cardItemOperador),
+            findViewById(R.id.cardItemSim),
+            findViewById(R.id.cardItemTecnologia),
+            findViewById(R.id.cardItemDatos),
+            findViewById(R.id.cardItemSenal),
+            findViewById(R.id.cardItemConexion)
+        )
+
+        textosPrincipalesResultados = listOf(
+            tvOperador, tvEstadoSim, tvTecnologiaRed,
+            tvDatosMoviles, tvCalidadSenal, tvConexionActiva
+        )
+
+        textosSecundariosResultados = listOf(
+            findViewById(R.id.tvSubOperador),
+            findViewById(R.id.tvSubSim),
+            findViewById(R.id.tvSubTecnologia),
+            findViewById(R.id.tvSubDatos),
+            findViewById(R.id.tvSubSenal),
+            findViewById(R.id.tvSubConexion)
+        )
     }
 
-    private fun configurarAccionesTarjetas() {
+    private fun aplicarTemaVisual() {
+        val fondoApp = ContextCompat.getColor(
+            this, if (modoOscuroActivo) R.color.cnt_oscuro_fondo else R.color.cnt_fondo_app
+        )
+        val superficie = ContextCompat.getColor(
+            this, if (modoOscuroActivo) R.color.cnt_oscuro_superficie else R.color.cnt_blanco
+        )
+        val caja = ContextCompat.getColor(
+            this, if (modoOscuroActivo) R.color.cnt_oscuro_caja else R.color.cnt_gris_caja
+        )
+        val borde = ContextCompat.getColor(
+            this, if (modoOscuroActivo) R.color.cnt_oscuro_borde else R.color.cnt_borde_tarjeta
+        )
+        val textoPrincipal = ContextCompat.getColor(
+            this, if (modoOscuroActivo) R.color.cnt_oscuro_texto else R.color.cnt_texto_principal
+        )
+        val textoSecundario = ContextCompat.getColor(
+            this, if (modoOscuroActivo) R.color.cnt_oscuro_subtexto else R.color.cnt_texto_secundario
+        )
+        val acentoTitulo = ContextCompat.getColor(
+            this, if (modoOscuroActivo) R.color.cnt_celeste_suave else R.color.cnt_azul_profundo
+        )
+
+        rootContainer.setBackgroundColor(fondoApp)
+        panelPrincipal.setBackgroundColor(fondoApp)
+
+        listOf(cardContenedorAlerta, cardContenedorResultados, cardContenedorAcciones).forEach { card ->
+            card.setCardBackgroundColor(superficie)
+            card.strokeColor = borde
+        }
+
+        listOf(tvTituloContenedor1, tvTituloContenedor2, tvTituloContenedor3).forEach {
+            it.setTextColor(acentoTitulo)
+        }
+        listOf(tvDescContenedor1, tvDescContenedor2, tvDescContenedor3).forEach {
+            it.setTextColor(textoSecundario)
+        }
+
+        tarjetasResultados.forEach { item ->
+            item.setCardBackgroundColor(caja)
+            item.strokeColor = borde
+        }
+        textosPrincipalesResultados.forEach { it.setTextColor(textoPrincipal) }
+        textosSecundariosResultados.forEach { it.setTextColor(textoSecundario) }
+
+        tvPoliticaPrivacidad.setTextColor(
+            ContextCompat.getColor(
+                this, if (modoOscuroActivo) R.color.cnt_celeste_cian else R.color.cnt_azul_institucional
+            )
+        )
+
+        if (modoOscuroActivo) {
+            cardModoOscuro.setCardBackgroundColor(ContextCompat.getColor(this, R.color.cnt_blanco))
+            tvModoOscuro.setTextColor(ContextCompat.getColor(this, R.color.cnt_azul_profundo))
+            cardModoClaro.setCardBackgroundColor(ContextCompat.getColor(this, R.color.cnt_azul_profundo))
+            tvModoClaro.setTextColor(ContextCompat.getColor(this, R.color.cnt_blanco))
+        } else {
+            cardModoClaro.setCardBackgroundColor(ContextCompat.getColor(this, R.color.cnt_blanco))
+            tvModoClaro.setTextColor(ContextCompat.getColor(this, R.color.cnt_azul_profundo))
+            cardModoOscuro.setCardBackgroundColor(ContextCompat.getColor(this, R.color.cnt_azul_profundo))
+            tvModoOscuro.setTextColor(ContextCompat.getColor(this, R.color.cnt_blanco))
+        }
+    }
+
+    private fun configurarAcciones() {
+        cardModoClaro.setOnClickListener {
+            modoOscuroActivo = false
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_MODO_OSCURO, false).apply()
+            aplicarTemaVisual()
+            ejecutarDiagnostico()
+        }
+
+        cardModoOscuro.setOnClickListener {
+            modoOscuroActivo = true
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_MODO_OSCURO, true).apply()
+            aplicarTemaVisual()
+            ejecutarDiagnostico()
+        }
+
         findViewById<MaterialCardView>(R.id.cardBtnActualizar).setOnClickListener {
             iniciarFlujoDiagnostico(forzarSolicitud = true)
             Toast.makeText(this, "Diagnóstico actualizado", Toast.LENGTH_SHORT).show()
@@ -154,47 +312,57 @@ class MainActivity : AppCompatActivity() {
             enviarReporteWhatsApp()
         }
 
-        findViewById<TextView>(R.id.tvPoliticaPrivacidad).setOnClickListener {
+        tvPoliticaPrivacidad.setOnClickListener {
             mostrarDialogoPrivacidad()
         }
     }
 
-    private fun animarCortinaInicio() {
-        cardLogoCortina.scaleX = 0.8f
-        cardLogoCortina.scaleY = 0.8f
+    private fun reproducirCortinaInicio() {
+        handlerCortina.removeCallbacksAndMessages(null)
+        cortinaFinalizada = false
+
+        layoutCortina.visibility = View.VISIBLE
+        layoutCortina.alpha = 1f
+        layoutCortina.translationY = 0f
+
+        cardLogoCortina.alpha = 0f
+        cardLogoCortina.scaleX = 0.82f
+        cardLogoCortina.scaleY = 0.82f
+        tvTituloCortina.alpha = 0f
+        tvSubtituloCortina.alpha = 0f
 
         cardLogoCortina.animate()
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(850L)
+            .setDuration(750L)
             .start()
 
         tvTituloCortina.animate()
             .alpha(1f)
-            .setStartDelay(250L)
-            .setDuration(600L)
+            .setStartDelay(200L)
+            .setDuration(550L)
             .start()
 
         tvSubtituloCortina.animate()
             .alpha(1f)
-            .setStartDelay(350L)
-            .setDuration(600L)
+            .setStartDelay(300L)
+            .setDuration(550L)
             .start()
 
         handlerCortina.postDelayed({
-            val altura = if (layoutCortina.height > 0) -layoutCortina.height.toFloat() else -1200f
+            val desplazamiento = if (layoutCortina.height > 0) -layoutCortina.height.toFloat() else -1200f
             layoutCortina.animate()
-                .translationY(altura)
+                .translationY(desplazamiento)
                 .alpha(0f)
-                .setDuration(550L)
+                .setDuration(500L)
                 .withEndAction {
                     layoutCortina.visibility = View.GONE
                     cortinaFinalizada = true
                     iniciarFlujoDiagnostico(forzarSolicitud = false)
                 }
                 .start()
-        }, 1850L)
+        }, 1650L)
     }
 
     private fun iniciarFlujoDiagnostico(forzarSolicitud: Boolean) {
@@ -212,14 +380,14 @@ class MainActivity : AppCompatActivity() {
 
         if (!avisoYaMostrado || forzarSolicitud) {
             AlertDialog.Builder(this)
-                .setTitle("Uso de Permiso de Red")
+                .setTitle("Permiso de Estado de Red")
                 .setMessage(
-                    "Para mostrar la tecnología móvil conectada (5G / 4G LTE / 3G) y el estado de datos, " +
-                    "CNT Configuración Express necesita permiso de solo lectura sobre el estado de red.\n\n" +
-                    "Esta aplicación no lee llamadas, contactos, ubicación ni envía información sin tu acción."
+                    "CNT Configuración Express solicita permiso de solo lectura para identificar la tecnología móvil " +
+                    "(5G / 4G LTE / 3G) y el estado de datos.\n\n" +
+                    "No se accede a ubicación, llamadas, contactos ni se envían datos sin tu confirmación."
                 )
                 .setCancelable(false)
-                .setPositiveButton("Continuar") { _, _ ->
+                .setPositiveButton("Permitir") { _, _ ->
                     prefs.edit().putBoolean(KEY_AVISO_MOSTRADO, true).apply()
                     ActivityCompat.requestPermissions(
                         this,
@@ -293,46 +461,45 @@ class MainActivity : AppCompatActivity() {
             else -> "Sin conexión"
         }
 
+        // Cualquier configuración faltante o condición pendiente se resalta en rojo pastel
         when {
-            !simLista -> actualizarCajaApn(
-                "No se detecta una tarjeta SIM activa. Verifica la bandeja SIM del equipo.",
-                R.color.cnt_error_fondo,
-                R.color.cnt_error_texto
+            !simLista -> actualizarCajaAlerta(
+                "Falta configuración / SIM: No se detecta tarjeta SIM activa. Revisa la bandeja SIM del dispositivo.",
+                esAlertaRojoPastel = true
             )
-            !esCnt -> actualizarCajaApn(
-                "La SIM detectada ($codigoOperador) no corresponde a la red CNT EP (74002).",
-                R.color.cnt_error_fondo,
-                R.color.cnt_error_texto
+            !esCnt -> actualizarCajaAlerta(
+                "Falta configuración de operador: La SIM detectada ($codigoOperador) no pertenece a CNT EP (74002).",
+                esAlertaRojoPastel = true
             )
-            !datosActivos -> actualizarCajaApn(
-                "Tus datos móviles están apagados. Enciéndelos para validar el APN de CNT.",
-                R.color.cnt_alerta_fondo,
-                R.color.cnt_alerta_texto
+            !datosActivos -> actualizarCajaAlerta(
+                "Falta activar Datos Móviles: Enciende los datos móviles en el teléfono para validar la red CNT.",
+                esAlertaRojoPastel = true
             )
-            wifiActivo -> actualizarCajaApn(
-                "Apaga temporalmente el Wi-Fi y toca 'Actualizar' para comprobar el APN móvil.",
-                R.color.cnt_alerta_fondo,
-                R.color.cnt_alerta_texto
+            wifiActivo -> actualizarCajaAlerta(
+                "Configuración pendiente de prueba: Apaga el Wi-Fi y toca 'Actualizar Diagnóstico' para validar el APN.",
+                esAlertaRojoPastel = true
             )
-            internetCelularValidado -> actualizarCajaApn(
-                "APN operativo. Sesión de datos móvil activa correctamente en $APN_CNT.",
-                R.color.cnt_verde_suave,
-                R.color.cnt_verde_texto
+            internetCelularValidado -> actualizarCajaAlerta(
+                "Configuración operativa: Sesión de datos activa correctamente en $APN_CNT.",
+                esAlertaRojoPastel = false
             )
-            else -> actualizarCajaApn(
-                "Requiere revisión de APN: Datos activos sin salida a Internet. Toca 'Configurar' y pega $APN_CNT.",
-                R.color.cnt_error_fondo,
-                R.color.cnt_error_texto
+            else -> actualizarCajaAlerta(
+                "Falta configurar APN: Datos activos sin salida a Internet. Toca 'Configurar' y pega $APN_CNT.",
+                esAlertaRojoPastel = true
             )
         }
     }
 
-    private fun actualizarCajaApn(mensaje: String, colorFondoRes: Int, colorTextoRes: Int) {
-        val colorFondo = ContextCompat.getColor(this, colorFondoRes)
-        val colorTexto = ContextCompat.getColor(this, colorTextoRes)
-        cvCajaEstadoApn.setCardBackgroundColor(colorFondo)
-        cvCajaEstadoApn.strokeColor = colorTexto
-        tvDiagnosticoApn.setTextColor(colorTexto)
+    private fun actualizarCajaAlerta(mensaje: String, esAlertaRojoPastel: Boolean) {
+        if (esAlertaRojoPastel) {
+            cvCajaEstadoApn.setCardBackgroundColor(ContextCompat.getColor(this, R.color.cnt_rojo_pastel))
+            cvCajaEstadoApn.strokeColor = ContextCompat.getColor(this, R.color.cnt_rojo_borde)
+            tvDiagnosticoApn.setTextColor(ContextCompat.getColor(this, R.color.cnt_rojo_texto))
+        } else {
+            cvCajaEstadoApn.setCardBackgroundColor(ContextCompat.getColor(this, R.color.cnt_verde_suave))
+            cvCajaEstadoApn.strokeColor = ContextCompat.getColor(this, R.color.cnt_verde_whatsapp)
+            tvDiagnosticoApn.setTextColor(ContextCompat.getColor(this, R.color.cnt_verde_texto))
+        }
         tvDiagnosticoApn.text = mensaje
     }
 
@@ -425,10 +592,10 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Política de Privacidad y Seguridad")
             .setMessage(
-                "CNT Configuración Express ejecuta diagnósticos técnicos de manera local en tu teléfono.\n\n" +
-                "• No recolecta ni almacena datos personales en servidores externos.\n" +
-                "• No utiliza permisos de ubicación ni accede a llamadas o contactos.\n" +
-                "• El reporte a SAC solo se envía si tú presionas voluntariamente la tarjeta 'Enviar'."
+                "CNT Configuración Express realiza diagnósticos técnicos locales en tu dispositivo.\n\n" +
+                "• No recolecta ni envía datos personales a servidores externos.\n" +
+                "• No solicita ubicación ni accede a llamadas o contactos.\n" +
+                "• El reporte a SAC se abre solo cuando el usuario presiona 'Enviar'."
             )
             .setPositiveButton("Entendido", null)
             .setNeutralButton("Sitio Oficial CNT") { _, _ ->
