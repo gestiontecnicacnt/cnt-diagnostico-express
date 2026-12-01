@@ -16,6 +16,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -44,7 +45,7 @@ class MainActivity : AppCompatActivity() {
     private var cortinaFinalizada = false
     private var modoOscuroActivo = true
 
-    private lateinit var rootContainer: LinearLayout
+    private lateinit var rootContainer: FrameLayout
     private lateinit var layoutCortina: LinearLayout
     private lateinit var cardLogoCortina: MaterialCardView
     private lateinit var tvTituloCortina: TextView
@@ -85,7 +86,6 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        // Arranca en Modo Oscuro por defecto (true) salvo que el usuario elija Modo Claro
         modoOscuroActivo = prefs.getBoolean(KEY_MODO_OSCURO, true)
 
         configurarMargenesSistema()
@@ -133,7 +133,7 @@ class MainActivity : AppCompatActivity() {
             )
             contenido.setPadding(
                 dpAPx(10),
-                dpAPx(10),
+                dpAPx(8),
                 dpAPx(10),
                 barras.bottom + dpAPx(8)
             )
