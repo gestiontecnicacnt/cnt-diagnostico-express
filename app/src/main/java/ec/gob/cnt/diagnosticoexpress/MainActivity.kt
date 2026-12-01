@@ -16,9 +16,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -44,10 +42,9 @@ class MainActivity : AppCompatActivity() {
 
     private val handlerCortina = Handler(Looper.getMainLooper())
     private var cortinaFinalizada = false
-    private var modoOscuroActivo = false
+    private var modoOscuroActivo = true
 
-    private lateinit var rootContainer: FrameLayout
-    private lateinit var panelPrincipal: ScrollView
+    private lateinit var rootContainer: LinearLayout
     private lateinit var layoutCortina: LinearLayout
     private lateinit var cardLogoCortina: MaterialCardView
     private lateinit var tvTituloCortina: TextView
@@ -88,7 +85,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        modoOscuroActivo = prefs.getBoolean(KEY_MODO_OSCURO, false)
+        // Arranca en Modo Oscuro por defecto (true) salvo que el usuario elija Modo Claro
+        modoOscuroActivo = prefs.getBoolean(KEY_MODO_OSCURO, true)
 
         configurarMargenesSistema()
         inicializarVistas()
@@ -99,7 +97,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRestart() {
         super.onRestart()
-        // Al volver a abrir la app tras cerrarla o salir de ella, reinicia y muestra la cortina
         reproducirCortinaInicio()
     }
 
@@ -129,16 +126,16 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val barras = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             encabezado.setPadding(
-                dpAPx(18),
-                barras.top + dpAPx(18),
-                dpAPx(18),
-                dpAPx(18)
+                dpAPx(16),
+                barras.top + dpAPx(12),
+                dpAPx(16),
+                dpAPx(12)
             )
             contenido.setPadding(
-                dpAPx(14),
-                dpAPx(14),
-                dpAPx(14),
-                barras.bottom + dpAPx(16)
+                dpAPx(10),
+                dpAPx(10),
+                dpAPx(10),
+                barras.bottom + dpAPx(8)
             )
             insets
         }
@@ -150,7 +147,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun inicializarVistas() {
         rootContainer = findViewById(R.id.rootContainer)
-        panelPrincipal = findViewById(R.id.panelPrincipal)
         layoutCortina = findViewById(R.id.layoutCortina)
         cardLogoCortina = findViewById(R.id.cardLogoCortina)
         tvTituloCortina = findViewById(R.id.tvTituloCortina)
@@ -230,7 +226,6 @@ class MainActivity : AppCompatActivity() {
         )
 
         rootContainer.setBackgroundColor(fondoApp)
-        panelPrincipal.setBackgroundColor(fondoApp)
 
         listOf(cardContenedorAlerta, cardContenedorResultados, cardContenedorAcciones).forEach { card ->
             card.setCardBackgroundColor(superficie)
@@ -461,7 +456,6 @@ class MainActivity : AppCompatActivity() {
             else -> "Sin conexión"
         }
 
-        // Cualquier configuración faltante o condición pendiente se resalta en rojo pastel
         when {
             !simLista -> actualizarCajaAlerta(
                 "Falta configuración / SIM: No se detecta tarjeta SIM activa. Revisa la bandeja SIM del dispositivo.",
