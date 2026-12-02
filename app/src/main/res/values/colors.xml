@@ -9,7 +9,7 @@
     <color name="cnt_celeste_suave">#E0F2FE</color>
     <color name="cnt_celeste_logo">#169CE0</color>
 
-    <!-- Efecto Cristal (Encabezado y Telemetría) -->
+    <!-- Efecto Cristal -->
     <color name="cnt_cristal_fondo">#26FFFFFF</color>
     <color name="cnt_cristal_borde">#4DFFFFFF</color>
 
