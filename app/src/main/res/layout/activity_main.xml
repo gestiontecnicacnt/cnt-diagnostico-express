@@ -16,7 +16,7 @@
         android:clipToPadding="false"
         android:orientation="vertical">
 
-        <!-- ENCABEZADO HERO CORPORATIVO CON TELEMETRÍA DEL EQUIPO -->
+        <!-- ENCABEZADO HERO CORPORATIVO -->
         <LinearLayout
             android:id="@+id/layoutEncabezado"
             android:layout_width="match_parent"
@@ -24,12 +24,11 @@
             android:background="@color/cnt_azul_institucional"
             android:elevation="2dp"
             android:orientation="vertical"
-            android:paddingStart="18dp"
-            android:paddingTop="16dp"
-            android:paddingEnd="18dp"
-            android:paddingBottom="30dp">
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="26dp">
 
-            <!-- Fila Superior: Jerarquía Corporativa + Botón Sol/Luna + Logo CNT -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -41,7 +40,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:orientation="vertical"
-                    android:paddingEnd="10dp">
+                    android:paddingEnd="8dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -49,38 +48,37 @@
                         android:letterSpacing="0.08"
                         android:text="SERVICIO AL CLIENTE"
                         android:textColor="@color/cnt_celeste_brillante"
-                        android:textSize="10.5sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="CNT EP"
-                        android:textColor="@color/cnt_blanco"
-                        android:textSize="22sp"
+                        android:textSize="10sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="1dp"
-                        android:text="Diagnóstico Express de Red y APN"
+                        android:text="CNT EP"
+                        android:textColor="@color/cnt_blanco"
+                        android:textSize="21sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Diagnóstico Express • SIM / eSIM y Red"
                         android:textColor="@color/cnt_celeste_suave"
-                        android:textSize="12.5sp" />
+                        android:textSize="11.5sp" />
                 </LinearLayout>
 
-                <!-- Botón Circular Sol / Luna para alternar Modo Claro y Oscuro -->
+                <!-- Botón Circular Sol / Luna -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardToggleTema"
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="10dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackground"
                     app:cardBackgroundColor="@color/cnt_cristal_fondo"
-                    app:cardCornerRadius="21dp"
+                    app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
                     app:strokeColor="@color/cnt_cristal_borde"
                     app:strokeWidth="1dp">
@@ -89,17 +87,17 @@
                         android:id="@+id/ivIconoTema"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:contentDescription="Cambiar tema claro u oscuro"
-                        android:padding="10dp"
+                        android:contentDescription="Cambiar modo oscuro o claro"
+                        android:padding="9dp"
                         android:scaleType="fitCenter" />
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Logo institucional ajustado al recuadro -->
+                <!-- Logo institucional CNT -->
                 <com.google.android.material.card.MaterialCardView
-                    android:layout_width="58dp"
-                    android:layout_height="58dp"
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
                     app:cardBackgroundColor="@color/cnt_celeste_logo"
-                    app:cardCornerRadius="15dp"
+                    app:cardCornerRadius="14dp"
                     app:cardElevation="4dp"
                     app:strokeColor="@color/cnt_blanco"
                     app:strokeWidth="1dp">
@@ -113,14 +111,14 @@
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
-            <!-- Barra de Telemetría del Dispositivo en Vivo -->
+            <!-- Barra de Telemetría del Equipo -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardTelemetriaEquipo"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="9dp"
                 app:cardBackgroundColor="@color/cnt_cristal_fondo"
-                app:cardCornerRadius="12dp"
+                app:cardCornerRadius="11dp"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/cnt_cristal_borde"
                 app:strokeWidth="1dp">
@@ -131,14 +129,14 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="10dp"
-                    android:paddingTop="6dp"
+                    android:paddingTop="5dp"
                     android:paddingEnd="10dp"
-                    android:paddingBottom="6dp">
+                    android:paddingBottom="5dp">
 
                     <ImageView
                         android:id="@+id/ivIconoDispositivo"
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="15dp"
+                        android:layout_height="15dp"
                         android:contentDescription="Dispositivo móvil"
                         android:scaleType="fitCenter" />
 
@@ -146,13 +144,13 @@
                         android:id="@+id/tvModeloDispositivo"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="7dp"
+                        android:layout_marginStart="6dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="Detectando equipo..."
                         android:textColor="@color/cnt_blanco"
-                        android:textSize="11sp"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
 
                     <View
@@ -169,18 +167,18 @@
                         android:layout_marginStart="5dp"
                         android:text="EN VIVO"
                         android:textColor="@color/cnt_celeste_suave"
-                        android:textSize="10sp"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <!-- CUERPO SUPERPUESTO SOBRE EL BORDE CURVO DEL ENCABEZADO (CERO ESPACIO NEGRO) -->
+        <!-- CUERPO SUPERPUESTO SIN SCROLL -->
         <LinearLayout
             android:id="@+id/layoutContenido"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="-18dp"
+            android:layout_marginTop="-16dp"
             android:layout_weight="1"
             android:background="@android:color/transparent"
             android:clipChildren="false"
@@ -189,16 +187,16 @@
             android:orientation="vertical"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
-            android:paddingBottom="8dp">
+            android:paddingBottom="6dp">
 
-            <!-- CONTENEDOR 1: TARJETA FLOTANTE DE CONFIGURACIÓN Y APN -->
+            <!-- CONTENEDOR 1: ESTADO DE CONFIGURACIÓN, APN Y DATOS -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardContenedorAlerta"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:cardBackgroundColor="@color/cnt_oscuro_superficie"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="6dp"
+                app:cardCornerRadius="15dp"
+                app:cardElevation="5dp"
                 app:strokeColor="@color/cnt_oscuro_borde"
                 app:strokeWidth="1dp">
 
@@ -206,7 +204,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="12dp">
+                    android:padding="10dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -221,7 +219,7 @@
                             android:layout_weight="1"
                             android:text="1. ESTADO DE CONFIGURACIÓN Y APN"
                             android:textColor="@color/cnt_celeste_suave"
-                            android:textSize="11sp"
+                            android:textSize="10.5sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -234,7 +232,7 @@
                             android:paddingBottom="2dp"
                             android:text="VERIFICANDO"
                             android:textColor="@color/cnt_rojo_texto"
-                            android:textSize="9.5sp"
+                            android:textSize="9sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -242,18 +240,20 @@
                         android:id="@+id/tvDescContenedor1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Verifica si falta alguna configuración en el teléfono o si el APN internet.cnt.net.ec está operativo."
+                        android:layout_marginTop="1dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Valida chips SIM/eSIM, datos móviles y APN internet.cnt.net.ec."
                         android:textColor="@color/cnt_oscuro_subtexto"
-                        android:textSize="10.5sp" />
+                        android:textSize="10sp" />
 
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/cvCajaEstadoApn"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         app:cardBackgroundColor="@color/cnt_rojo_pastel"
-                        app:cardCornerRadius="11dp"
+                        app:cardCornerRadius="10dp"
                         app:cardElevation="0dp"
                         app:strokeColor="@color/cnt_rojo_borde"
                         app:strokeWidth="1dp">
@@ -263,16 +263,16 @@
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:paddingStart="10dp"
-                            android:paddingTop="8dp"
-                            android:paddingEnd="10dp"
-                            android:paddingBottom="8dp">
+                            android:paddingStart="9dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="9dp"
+                            android:paddingBottom="6dp">
 
                             <View
                                 android:id="@+id/viewPulsoAlerta"
-                                android:layout_width="9dp"
-                                android:layout_height="9dp"
-                                android:layout_marginEnd="9dp"
+                                android:layout_width="8dp"
+                                android:layout_height="8dp"
+                                android:layout_marginEnd="8dp"
                                 android:background="@color/cnt_rojo_pulso" />
 
                             <TextView
@@ -280,24 +280,187 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
+                                android:maxLines="2"
                                 android:text="Verificando configuración de red y APN..."
                                 android:textColor="@color/cnt_rojo_texto"
-                                android:textSize="11.5sp"
+                                android:textSize="11sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- CONTENEDOR 2: PANEL DE RESULTADOS ELÁSTICO Y CENTRADO -->
+            <!-- BARRA DOBLE EJECUTIVA: MEDIDOR DE VELOCIDAD + HOMOLOGACIÓN ARCOTEL -->
+            <LinearLayout
+                android:id="@+id/layoutBarraHerramientas"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:baselineAligned="false"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:orientation="horizontal"
+                android:weightSum="2">
+
+                <!-- Botón Medidor de Velocidad -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardBtnVelocidad"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    app:cardBackgroundColor="@color/cnt_oscuro_superficie"
+                    app:cardCornerRadius="13dp"
+                    app:cardElevation="3dp"
+                    app:strokeColor="@color/cnt_celeste_cian"
+                    app:strokeWidth="1.3dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:minHeight="48dp"
+                        android:orientation="horizontal"
+                        android:paddingStart="9dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="6dp">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="30dp"
+                            android:layout_height="30dp"
+                            app:cardBackgroundColor="@color/cnt_celeste_cian"
+                            app:cardCornerRadius="15dp"
+                            app:cardElevation="0dp">
+
+                            <ImageView
+                                android:id="@+id/ivIconoVelocidad"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="Medidor de velocidad"
+                                android:padding="6dp"
+                                android:scaleType="fitCenter" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvTituloVelocidad"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="Mide tu Velocidad"
+                                android:textColor="@color/cnt_oscuro_texto"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvSubVelocidad"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="Ping • Bajada • Subida"
+                                android:textColor="@color/cnt_celeste_cian"
+                                android:textSize="9sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Botón Homologación ARCOTEL -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardBtnHomologacion"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    app:cardBackgroundColor="@color/cnt_oscuro_superficie"
+                    app:cardCornerRadius="13dp"
+                    app:cardElevation="3dp"
+                    app:strokeColor="@color/cnt_azul_institucional"
+                    app:strokeWidth="1.3dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:minHeight="48dp"
+                        android:orientation="horizontal"
+                        android:paddingStart="9dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="6dp">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="30dp"
+                            android:layout_height="30dp"
+                            app:cardBackgroundColor="@color/cnt_azul_institucional"
+                            app:cardCornerRadius="15dp"
+                            app:cardElevation="0dp">
+
+                            <ImageView
+                                android:id="@+id/ivIconoHomologacion"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="Verificar homologación"
+                                android:padding="6dp"
+                                android:scaleType="fitCenter" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvTituloHomologacion"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="Homologación"
+                                android:textColor="@color/cnt_oscuro_texto"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvSubHomologacion"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="Verificar en ARCOTEL"
+                                android:textColor="@color/cnt_oscuro_subtexto"
+                                android:textSize="9sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+
+            <!-- CONTENEDOR 2: PANEL DE RESULTADOS (DUAL SIM / eSIM Y RED) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardContenedorResultados"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:layout_weight="1"
                 app:cardBackgroundColor="@color/cnt_oscuro_superficie"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="15dp"
                 app:cardElevation="3dp"
                 app:strokeColor="@color/cnt_oscuro_borde"
                 app:strokeWidth="1dp">
@@ -306,31 +469,33 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:orientation="vertical"
-                    android:padding="12dp">
+                    android:padding="10dp">
 
                     <TextView
                         android:id="@+id/tvTituloContenedor2"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="2. PANEL DE RESULTADOS Y RESPUESTAS"
+                        android:text="2. PANEL DE RESULTADOS Y BANDEJAS SIM / eSIM"
                         android:textColor="@color/cnt_celeste_suave"
-                        android:textSize="11sp"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvDescContenedor2"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Respuestas en tiempo real de la SIM, tecnología de red, datos móviles, señal y conexión activa."
+                        android:layout_marginTop="1dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Lectura en vivo de bandejas SIM/eSIM, tecnología, datos, señal y conexión."
                         android:textColor="@color/cnt_oscuro_subtexto"
-                        android:textSize="10.5sp" />
+                        android:textSize="10sp" />
 
-                    <!-- Fila 1 -->
+                    <!-- Fila 1: Bandejas Operadora + Estado SIM/eSIM -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:layout_weight="1"
                         android:baselineAligned="false"
                         android:orientation="horizontal"
@@ -342,8 +507,11 @@
                             android:layout_height="match_parent"
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
                             app:cardBackgroundColor="@color/cnt_oscuro_caja"
-                            app:cardCornerRadius="11dp"
+                            app:cardCornerRadius="10dp"
                             app:cardElevation="0dp"
                             app:strokeColor="@color/cnt_oscuro_borde"
                             app:strokeWidth="1dp">
@@ -353,39 +521,41 @@
                                 android:layout_height="match_parent"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:padding="6dp">
+                                android:padding="4dp">
 
                                 <TextView
+                                    android:id="@+id/tvLabelOperador"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:gravity="center"
-                                    android:text="OPERADOR / PLMN"
+                                    android:text="BANDEJAS / OPERADORA"
                                     android:textColor="@color/cnt_celeste_cian"
-                                    android:textSize="9.5sp"
+                                    android:textSize="9sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvOperador"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
+                                    android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:gravity="center"
                                     android:maxLines="1"
                                     android:text="Cargando..."
                                     android:textColor="@color/cnt_oscuro_texto"
-                                    android:textSize="13.5sp"
+                                    android:textSize="12.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvSubOperador"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="1dp"
+                                    android:ellipsize="end"
                                     android:gravity="center"
+                                    android:maxLines="1"
                                     android:text="Red móvil asignada"
                                     android:textColor="@color/cnt_oscuro_subtexto"
-                                    android:textSize="9sp" />
+                                    android:textSize="8.5sp" />
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
@@ -395,8 +565,11 @@
                             android:layout_height="match_parent"
                             android:layout_marginStart="4dp"
                             android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
                             app:cardBackgroundColor="@color/cnt_oscuro_caja"
-                            app:cardCornerRadius="11dp"
+                            app:cardCornerRadius="10dp"
                             app:cardElevation="0dp"
                             app:strokeColor="@color/cnt_oscuro_borde"
                             app:strokeWidth="1dp">
@@ -406,48 +579,50 @@
                                 android:layout_height="match_parent"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:padding="6dp">
+                                android:padding="4dp">
 
                                 <TextView
+                                    android:id="@+id/tvLabelSim"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:gravity="center"
-                                    android:text="ESTADO DE SIM"
+                                    android:text="ESTADO SIM / eSIM"
                                     android:textColor="@color/cnt_celeste_cian"
-                                    android:textSize="9.5sp"
+                                    android:textSize="9sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvEstadoSim"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
+                                    android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:gravity="center"
                                     android:maxLines="1"
                                     android:text="Cargando..."
                                     android:textColor="@color/cnt_oscuro_texto"
-                                    android:textSize="13.5sp"
+                                    android:textSize="12.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvSubSim"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="1dp"
+                                    android:ellipsize="end"
                                     android:gravity="center"
+                                    android:maxLines="1"
                                     android:text="Disponibilidad del chip"
                                     android:textColor="@color/cnt_oscuro_subtexto"
-                                    android:textSize="9sp" />
+                                    android:textSize="8.5sp" />
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
 
-                    <!-- Fila 2 -->
+                    <!-- Fila 2: Tecnología + Datos Móviles -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="5dp"
                         android:layout_weight="1"
                         android:baselineAligned="false"
                         android:orientation="horizontal"
@@ -460,7 +635,7 @@
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             app:cardBackgroundColor="@color/cnt_oscuro_caja"
-                            app:cardCornerRadius="11dp"
+                            app:cardCornerRadius="10dp"
                             app:cardElevation="0dp"
                             app:strokeColor="@color/cnt_oscuro_borde"
                             app:strokeWidth="1dp">
@@ -470,7 +645,7 @@
                                 android:layout_height="match_parent"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:padding="6dp">
+                                android:padding="4dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -478,31 +653,30 @@
                                     android:gravity="center"
                                     android:text="TECNOLOGÍA DE RED"
                                     android:textColor="@color/cnt_celeste_cian"
-                                    android:textSize="9.5sp"
+                                    android:textSize="9sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvTecnologiaRed"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
+                                    android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:gravity="center"
                                     android:maxLines="1"
                                     android:text="Cargando..."
                                     android:textColor="@color/cnt_oscuro_texto"
-                                    android:textSize="13.5sp"
+                                    android:textSize="12.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvSubTecnologia"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="1dp"
                                     android:gravity="center"
                                     android:text="5G / 4G LTE / 3G / 2G"
                                     android:textColor="@color/cnt_oscuro_subtexto"
-                                    android:textSize="9sp" />
+                                    android:textSize="8.5sp" />
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
@@ -513,7 +687,7 @@
                             android:layout_marginStart="4dp"
                             android:layout_weight="1"
                             app:cardBackgroundColor="@color/cnt_oscuro_caja"
-                            app:cardCornerRadius="11dp"
+                            app:cardCornerRadius="10dp"
                             app:cardElevation="0dp"
                             app:strokeColor="@color/cnt_oscuro_borde"
                             app:strokeWidth="1dp">
@@ -523,7 +697,7 @@
                                 android:layout_height="match_parent"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:padding="6dp">
+                                android:padding="4dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -531,40 +705,41 @@
                                     android:gravity="center"
                                     android:text="DATOS MÓVILES"
                                     android:textColor="@color/cnt_celeste_cian"
-                                    android:textSize="9.5sp"
+                                    android:textSize="9sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvDatosMoviles"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
+                                    android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:gravity="center"
                                     android:maxLines="1"
                                     android:text="Cargando..."
                                     android:textColor="@color/cnt_oscuro_texto"
-                                    android:textSize="13.5sp"
+                                    android:textSize="12.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvSubDatos"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="1dp"
+                                    android:ellipsize="end"
                                     android:gravity="center"
+                                    android:maxLines="1"
                                     android:text="Estado del interruptor"
                                     android:textColor="@color/cnt_oscuro_subtexto"
-                                    android:textSize="9sp" />
+                                    android:textSize="8.5sp" />
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
 
-                    <!-- Fila 3 -->
+                    <!-- Fila 3: Señal + Conexión Activa -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="5dp"
                         android:layout_weight="1"
                         android:baselineAligned="false"
                         android:orientation="horizontal"
@@ -577,7 +752,7 @@
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             app:cardBackgroundColor="@color/cnt_oscuro_caja"
-                            app:cardCornerRadius="11dp"
+                            app:cardCornerRadius="10dp"
                             app:cardElevation="0dp"
                             app:strokeColor="@color/cnt_oscuro_borde"
                             app:strokeWidth="1dp">
@@ -587,7 +762,7 @@
                                 android:layout_height="match_parent"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:padding="6dp">
+                                android:padding="4dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -595,31 +770,30 @@
                                     android:gravity="center"
                                     android:text="CALIDAD DE SEÑAL"
                                     android:textColor="@color/cnt_celeste_cian"
-                                    android:textSize="9.5sp"
+                                    android:textSize="9sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvCalidadSenal"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
+                                    android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:gravity="center"
                                     android:maxLines="1"
                                     android:text="Cargando..."
                                     android:textColor="@color/cnt_oscuro_texto"
-                                    android:textSize="13.5sp"
+                                    android:textSize="12.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvSubSenal"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="1dp"
                                     android:gravity="center"
                                     android:text="Intensidad de cobertura"
                                     android:textColor="@color/cnt_oscuro_subtexto"
-                                    android:textSize="9sp" />
+                                    android:textSize="8.5sp" />
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
@@ -630,7 +804,7 @@
                             android:layout_marginStart="4dp"
                             android:layout_weight="1"
                             app:cardBackgroundColor="@color/cnt_oscuro_caja"
-                            app:cardCornerRadius="11dp"
+                            app:cardCornerRadius="10dp"
                             app:cardElevation="0dp"
                             app:strokeColor="@color/cnt_oscuro_borde"
                             app:strokeWidth="1dp">
@@ -640,7 +814,7 @@
                                 android:layout_height="match_parent"
                                 android:gravity="center"
                                 android:orientation="vertical"
-                                android:padding="6dp">
+                                android:padding="4dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -648,45 +822,44 @@
                                     android:gravity="center"
                                     android:text="CONEXIÓN ACTIVA"
                                     android:textColor="@color/cnt_celeste_cian"
-                                    android:textSize="9.5sp"
+                                    android:textSize="9sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvConexionActiva"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
+                                    android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:gravity="center"
                                     android:maxLines="1"
                                     android:text="Cargando..."
                                     android:textColor="@color/cnt_oscuro_texto"
-                                    android:textSize="13.5sp"
+                                    android:textSize="12.5sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/tvSubConexion"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="1dp"
                                     android:gravity="center"
                                     android:text="Red de salida actual"
                                     android:textColor="@color/cnt_oscuro_subtexto"
-                                    android:textSize="9sp" />
+                                    android:textSize="8.5sp" />
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- CONTENEDOR 3: 4 TARJETAS DE ACCIÓN CON ÍCONOS VECTORIALES Y RESORTE TÁCTIL -->
+            <!-- CONTENEDOR 3: 4 ACCIONES RÁPIDAS EN UNA FILA -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardContenedorAcciones"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 app:cardBackgroundColor="@color/cnt_oscuro_superficie"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="15dp"
                 app:cardElevation="3dp"
                 app:strokeColor="@color/cnt_oscuro_borde"
                 app:strokeWidth="1dp">
@@ -695,37 +868,39 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="11dp">
+                    android:padding="10dp">
 
                     <TextView
                         android:id="@+id/tvTituloContenedor3"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="3. ACCIONES RÁPIDAS"
+                        android:text="3. ACCIONES RÁPIDAS Y ASISTENTE IA"
                         android:textColor="@color/cnt_celeste_suave"
-                        android:textSize="11sp"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvDescContenedor3"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Toca una tarjeta para actualizar, configurar APN, abrir red o reportar a SAC."
+                        android:layout_marginTop="1dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Actualiza lectura, configura APN/eSIM, refresca red o chatea con NEVA."
                         android:textColor="@color/cnt_oscuro_subtexto"
-                        android:textSize="10.5sp" />
+                        android:textSize="10sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:baselineAligned="false"
                         android:clipChildren="false"
                         android:clipToPadding="false"
                         android:orientation="horizontal"
                         android:weightSum="4">
 
-                        <!-- Tarjeta 1: Actualizar Diagnóstico -->
+                        <!-- Botón 1: Actualizar Diagnóstico -->
                         <com.google.android.material.card.MaterialCardView
                             android:id="@+id/cardBtnActualizar"
                             android:layout_width="0dp"
@@ -743,18 +918,18 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:minHeight="76dp"
+                                android:minHeight="68dp"
                                 android:orientation="vertical"
-                                android:paddingStart="4dp"
-                                android:paddingTop="8dp"
-                                android:paddingEnd="4dp"
-                                android:paddingBottom="8dp">
+                                android:paddingStart="3dp"
+                                android:paddingTop="6dp"
+                                android:paddingEnd="3dp"
+                                android:paddingBottom="6dp">
 
                                 <com.google.android.material.card.MaterialCardView
-                                    android:layout_width="28dp"
-                                    android:layout_height="28dp"
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
                                     app:cardBackgroundColor="@color/cnt_cristal_fondo"
-                                    app:cardCornerRadius="14dp"
+                                    app:cardCornerRadius="13dp"
                                     app:cardElevation="0dp">
 
                                     <ImageView
@@ -769,7 +944,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="5dp"
+                                    android:layout_marginTop="4dp"
                                     android:text="Actualizar"
                                     android:textColor="@color/cnt_blanco"
                                     android:textSize="10.5sp"
@@ -784,7 +959,7 @@
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
-                        <!-- Tarjeta 2: Configurar APN -->
+                        <!-- Botón 2: Configurar APN / eSIM -->
                         <com.google.android.material.card.MaterialCardView
                             android:id="@+id/cardBtnAbrirApn"
                             android:layout_width="0dp"
@@ -803,25 +978,25 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:minHeight="76dp"
+                                android:minHeight="68dp"
                                 android:orientation="vertical"
-                                android:paddingStart="4dp"
-                                android:paddingTop="8dp"
-                                android:paddingEnd="4dp"
-                                android:paddingBottom="8dp">
+                                android:paddingStart="3dp"
+                                android:paddingTop="6dp"
+                                android:paddingEnd="3dp"
+                                android:paddingBottom="6dp">
 
                                 <com.google.android.material.card.MaterialCardView
-                                    android:layout_width="28dp"
-                                    android:layout_height="28dp"
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
                                     app:cardBackgroundColor="@color/cnt_cristal_fondo"
-                                    app:cardCornerRadius="14dp"
+                                    app:cardCornerRadius="13dp"
                                     app:cardElevation="0dp">
 
                                     <ImageView
                                         android:id="@+id/ivIconoApn"
                                         android:layout_width="match_parent"
                                         android:layout_height="match_parent"
-                                        android:contentDescription="Configurar APN CNT"
+                                        android:contentDescription="Configurar APN y eSIM"
                                         android:padding="5dp"
                                         android:scaleType="fitCenter" />
                                 </com.google.android.material.card.MaterialCardView>
@@ -829,7 +1004,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="5dp"
+                                    android:layout_marginTop="4dp"
                                     android:text="Configurar"
                                     android:textColor="@color/cnt_blanco"
                                     android:textSize="10.5sp"
@@ -838,15 +1013,15 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="APN CNT"
+                                    android:text="APN / eSIM"
                                     android:textColor="@color/cnt_celeste_suave"
                                     android:textSize="8.5sp" />
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
-                        <!-- Tarjeta 3: Abrir Modo 5G / 4G / 3G -->
+                        <!-- Botón 3: Refrescar Red / Modo 5G-4G -->
                         <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/cardBtnModoRed"
+                            android:id="@+id/cardBtnRefrescarRed"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="3dp"
@@ -863,25 +1038,25 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:minHeight="76dp"
+                                android:minHeight="68dp"
                                 android:orientation="vertical"
-                                android:paddingStart="4dp"
-                                android:paddingTop="8dp"
-                                android:paddingEnd="4dp"
-                                android:paddingBottom="8dp">
+                                android:paddingStart="3dp"
+                                android:paddingTop="6dp"
+                                android:paddingEnd="3dp"
+                                android:paddingBottom="6dp">
 
                                 <com.google.android.material.card.MaterialCardView
-                                    android:layout_width="28dp"
-                                    android:layout_height="28dp"
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
                                     app:cardBackgroundColor="@color/cnt_cristal_fondo"
-                                    app:cardCornerRadius="14dp"
+                                    app:cardCornerRadius="13dp"
                                     app:cardElevation="0dp">
 
                                     <ImageView
                                         android:id="@+id/ivIconoRed"
                                         android:layout_width="match_parent"
                                         android:layout_height="match_parent"
-                                        android:contentDescription="Abrir modo de red"
+                                        android:contentDescription="Refrescar red y modo móvil"
                                         android:padding="5dp"
                                         android:scaleType="fitCenter" />
                                 </com.google.android.material.card.MaterialCardView>
@@ -889,8 +1064,8 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="5dp"
-                                    android:text="Abrir Modo"
+                                    android:layout_marginTop="4dp"
+                                    android:text="Refrescar"
                                     android:textColor="@color/cnt_blanco"
                                     android:textSize="10.5sp"
                                     android:textStyle="bold" />
@@ -898,15 +1073,15 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="5G / 4G / 3G"
+                                    android:text="Red / 5G-4G"
                                     android:textColor="@color/cnt_blanco"
                                     android:textSize="8.5sp" />
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
-                        <!-- Tarjeta 4: Enviar Reporte SAC -->
+                        <!-- Botón 4: Chatea (Asistente Virtual NEVA) -->
                         <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/cardBtnEnviarWhatsapp"
+                            android:id="@+id/cardBtnChatea"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="3dp"
@@ -922,12 +1097,12 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:minHeight="76dp"
+                                android:minHeight="68dp"
                                 android:orientation="vertical"
-                                android:paddingStart="4dp"
-                                android:paddingTop="8dp"
-                                android:paddingEnd="4dp"
-                                android:paddingBottom="8dp">
+                                android:paddingStart="3dp"
+                                android:paddingTop="6dp"
+                                android:paddingEnd="3dp"
+                                android:paddingBottom="6dp">
 
                                 <com.google.android.material.card.MaterialCardView
                                     android:layout_width="28dp"
@@ -937,19 +1112,19 @@
                                     app:cardElevation="0dp">
 
                                     <ImageView
-                                        android:id="@+id/ivIconoEnviar"
+                                        android:id="@+id/ivIconoRobot"
                                         android:layout_width="match_parent"
                                         android:layout_height="match_parent"
-                                        android:contentDescription="Enviar reporte a WhatsApp SAC"
-                                        android:padding="5dp"
+                                        android:contentDescription="Chatea con Asistente Virtual NEVA"
+                                        android:padding="3dp"
                                         android:scaleType="fitCenter" />
                                 </com.google.android.material.card.MaterialCardView>
 
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="5dp"
-                                    android:text="Enviar"
+                                    android:layout_marginTop="3dp"
+                                    android:text="Chatea"
                                     android:textColor="@color/cnt_blanco"
                                     android:textSize="10.5sp"
                                     android:textStyle="bold" />
@@ -957,7 +1132,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Reporte SAC"
+                                    android:text="Bot NEVA"
                                     android:textColor="@color/cnt_verde_suave"
                                     android:textSize="8.5sp" />
                             </LinearLayout>
@@ -966,19 +1141,19 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- PIE DE TRANSPARENCIA Y POLÍTICA DE PRIVACIDAD -->
+            <!-- PIE DE POLÍTICA DE PRIVACIDAD -->
             <TextView
                 android:id="@+id/tvPoliticaPrivacidad"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:padding="4dp"
+                android:padding="3dp"
                 android:text="Política de Privacidad y Seguridad • CNT EP"
                 android:textColor="@color/cnt_celeste_cian"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -1034,11 +1209,10 @@
             android:layout_marginTop="6dp"
             android:alpha="0"
             android:gravity="center"
-            android:text="Inicializando telemetría de red móvil..."
+            android:text="Inicializando telemetría SIM, eSIM y red..."
             android:textColor="@color/cnt_celeste_suave"
             android:textSize="13sp" />
 
-        <!-- Barra luminosa de progreso -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardBarraCarga"
             android:layout_width="170dp"
