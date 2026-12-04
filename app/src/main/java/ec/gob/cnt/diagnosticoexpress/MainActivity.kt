@@ -271,7 +271,6 @@ class MainActivity : AppCompatActivity() {
         aplicarTemaVisual(animado = false)
         configurarAccionesYResortes()
 
-        // Al presionar Atrás en el menú principal se cierra la app para que al volver a abrirla inicie con su cortina
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 finish()
@@ -295,7 +294,6 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         detenerPulsosEnVivo()
-        // Si el usuario salió antes de que terminara la cortina inicial, dejar listo el panel sin repetir cortina
         if (!cortinaFinalizada) {
             handlerUI.removeCallbacksAndMessages(null)
             finalizarCortinaInmediatamente()
@@ -1624,7 +1622,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    // ================= CAJITA VISUAL DE IMEI 1 E IMEI 2 + TAC + OCR CAPTURA =================
+    // ================= CAJITA VISUAL IMEI 1/2 + AUTO-LLENADO PORTAL ARCOTEL =================
 
     private fun validarImeiLuhnGsma(imei: String): Boolean {
         if (imei.length != 15 || !imei.all { it.isDigit() } || imei == "000000000000000") return false
@@ -2007,7 +2005,7 @@ class MainActivity : AppCompatActivity() {
 
             val tvNota = TextView(this).apply {
                 text = when {
-                    completo -> "Toca esta tarjeta para copiar los 15 dígitos exactos."
+                    completo -> "Toca esta tarjeta para copiar o usa el botón inferior para auto-llenar ARCOTEL."
                     tacHardware.length == 8 -> "Primeros 8 dígitos leídos del módem. Extrae la captura *#06# para ver los 15."
                     else -> "Presiona 'Extraer IMEI desde Captura (*#06#)' para visualizarlo aquí."
                 }
@@ -2110,12 +2108,14 @@ class MainActivity : AppCompatActivity() {
         if (hw.imei1Completo.length == 15) {
             botones.add(
                 AccionModal("Consultar IMEI 1 en ARCOTEL (${hw.imei1Completo})", EstiloBotonModal.VERDE_CORPORATIVO) {
-                    copiarTextoPortapapeles("IMEI 1", hw.imei1Completo, mostrarToast = true)
+                    copiarTextoPortapapeles("IMEI 1", hw.imei1Completo, mostrarToast = false)
                     abrirVisorArcotelIntegrado(
                         titulo = "Consulta Oficial IMEI 1 • ARCOTEL",
                         urlPrimaria = URL_ARCOTEL_IMEI_PRIMARIA,
                         urlRespaldo = URL_ARCOTEL_HOMOLOGACION,
-                        datoCopiado = "IMEI 1 copiado: ${hw.imei1Completo}"
+                        datoCopiado = "Auto-llenado IMEI 1: ${hw.imei1Completo}",
+                        valorAutoLlenado = hw.imei1Completo,
+                        esConsultaImei = true
                     )
                 }
             )
@@ -2124,12 +2124,14 @@ class MainActivity : AppCompatActivity() {
         if (hw.imei2Completo.length == 15) {
             botones.add(
                 AccionModal("Consultar IMEI 2 en ARCOTEL (${hw.imei2Completo})", EstiloBotonModal.PRIMARIO_AZUL) {
-                    copiarTextoPortapapeles("IMEI 2", hw.imei2Completo, mostrarToast = true)
+                    copiarTextoPortapapeles("IMEI 2", hw.imei2Completo, mostrarToast = false)
                     abrirVisorArcotelIntegrado(
                         titulo = "Consulta Oficial IMEI 2 • ARCOTEL",
                         urlPrimaria = URL_ARCOTEL_IMEI_PRIMARIA,
                         urlRespaldo = URL_ARCOTEL_HOMOLOGACION,
-                        datoCopiado = "IMEI 2 copiado: ${hw.imei2Completo}"
+                        datoCopiado = "Auto-llenado IMEI 2: ${hw.imei2Completo}",
+                        valorAutoLlenado = hw.imei2Completo,
+                        esConsultaImei = true
                     )
                 }
             )
@@ -2151,15 +2153,22 @@ class MainActivity : AppCompatActivity() {
         )
 
         botones.add(
-            AccionModal("Validar / Guardar IMEI escrito", EstiloBotonModal.ACENTO_CIAN, cerrarAlTocar = false) {
+            AccionModal("Consultar IMEI escrito en ARCOTEL", EstiloBotonModal.ACENTO_CIAN, cerrarAlTocar = false) {
                 val escrito = etImei.text?.toString()?.trim().orEmpty()
                 if (escrito.isEmpty()) {
                     mostrarModalObtenerImeiSinError()
                 } else if (validarImeiLuhnGsma(escrito)) {
                     guardarImeisDetectados(listOf(escrito), hw.tac1, hw.tac2)
-                    copiarTextoPortapapeles("IMEI", escrito, mostrarToast = true)
+                    copiarTextoPortapapeles("IMEI", escrito, mostrarToast = false)
                     dialogoHomologacionActivo?.dismiss()
-                    mostrarModalHomologacionArcotel()
+                    abrirVisorArcotelIntegrado(
+                        titulo = "Consulta Oficial IMEI • ARCOTEL",
+                        urlPrimaria = URL_ARCOTEL_IMEI_PRIMARIA,
+                        urlRespaldo = URL_ARCOTEL_HOMOLOGACION,
+                        datoCopiado = "Auto-llenado IMEI: $escrito",
+                        valorAutoLlenado = escrito,
+                        esConsultaImei = true
+                    )
                 } else {
                     mostrarModalCorporativo(
                         insignia = "REVISIÓN DE ESCRITURA",
@@ -2188,12 +2197,14 @@ class MainActivity : AppCompatActivity() {
 
         botones.add(
             AccionModal("Certificados por Modelo ($codigoModelo)", EstiloBotonModal.SECUNDARIO_BORDE) {
-                copiarTextoPortapapeles("Modelo Equipo", codigoModelo, mostrarToast = true)
+                copiarTextoPortapapeles("Modelo Equipo", codigoModelo, mostrarToast = false)
                 abrirVisorArcotelIntegrado(
                     titulo = "Homologación por Modelo • ARCOTEL",
                     urlPrimaria = URL_ARCOTEL_HOMOLOGACION,
                     urlRespaldo = URL_ARCOTEL_IMEI_PRIMARIA,
-                    datoCopiado = "Modelo copiado: $codigoModelo"
+                    datoCopiado = "Auto-llenado Modelo: $codigoModelo",
+                    valorAutoLlenado = codigoModelo,
+                    esConsultaImei = false
                 )
             }
         )
@@ -2203,7 +2214,7 @@ class MainActivity : AppCompatActivity() {
         dialogoHomologacionActivo = mostrarModalCorporativo(
             insignia = "VERIFICACIÓN OFICIAL • ARCOTEL",
             titulo = "Homologación e IMEI del Equipo",
-            subtitulo = "Modelo detectado: $marca • $codigoModelo (copiado al portapapeles):",
+            subtitulo = "Modelo detectado: $marca • $codigoModelo (auto-llenado listo para ARCOTEL):",
             icono = TipoIcono.ESCUDO,
             vistaExtra = bloqueExtra,
             botones = botones
@@ -2239,12 +2250,148 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun construirScriptAutoLlenadoArcotel(
+        valor: String,
+        esImei: Boolean,
+        forzarReescritura: Boolean
+    ): String {
+        val escapado = valor
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", "")
+            .replace("\r", "")
+
+        return """
+            (function() {
+              try {
+                var objetivo = '$escapado';
+                if (!objetivo) return 'VACIO';
+                var esImei = $esImei;
+                var forzar = $forzarReescritura;
+
+                function obtenerDocumentos(docRaiz, lista, profundidad) {
+                  if (!docRaiz || profundidad > 3) return;
+                  lista.push(docRaiz);
+                  var marcos = docRaiz.querySelectorAll('iframe, frame');
+                  for (var i = 0; i < marcos.length; i++) {
+                    try {
+                      var subDoc = marcos[i].contentDocument || (marcos[i].contentWindow && marcos[i].contentWindow.document);
+                      if (subDoc) obtenerDocumentos(subDoc, lista, profundidad + 1);
+                    } catch (e) {}
+                  }
+                }
+
+                function esVisible(el) {
+                  if (!el || el.disabled || el.readOnly) return false;
+                  var st = window.getComputedStyle ? window.getComputedStyle(el) : null;
+                  if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) return false;
+                  var rect = el.getBoundingClientRect();
+                  return rect.width > 20 && rect.height > 10;
+                }
+
+                function escribirValorNativo(input, texto) {
+                  if (!forzar && input.dataset && input.dataset.cntUserEdited === '1') return false;
+                  input.focus();
+                  var descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+                  if (descriptor && descriptor.set) {
+                    descriptor.set.call(input, texto);
+                  } else {
+                    input.value = texto;
+                  }
+                  input.setAttribute('value', texto);
+                  input.dispatchEvent(new Event('input', { bubbles: true }));
+                  input.dispatchEvent(new Event('change', { bubbles: true }));
+                  input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '0' }));
+                  input.dispatchEvent(new Event('blur', { bubbles: true }));
+
+                  if (input.dataset) {
+                    input.dataset.cntAutofilled = '1';
+                    if (!input.dataset.cntListenerAdded) {
+                      input.dataset.cntListenerAdded = '1';
+                      input.addEventListener('keydown', function() {
+                        input.dataset.cntUserEdited = '1';
+                      });
+                    }
+                  }
+                  input.style.border = '2px solid #009FE3';
+                  input.style.boxShadow = '0 0 0 3px rgba(0,159,227,0.22)';
+                  try {
+                    input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  } catch (e) {}
+                  return true;
+                }
+
+                var docs = [];
+                obtenerDocumentos(document, docs, 0);
+
+                var candidatosPrioritarios = [];
+                var candidatosGenerales = [];
+                var tiposValidos = { '': 1, 'text': 1, 'number': 1, 'tel': 1, 'search': 1 };
+
+                for (var d = 0; d < docs.length; d++) {
+                  var inputs = docs[d].querySelectorAll('input');
+                  for (var j = 0; j < inputs.length; j++) {
+                    var inp = inputs[j];
+                    var tipo = (inp.getAttribute('type') || '').toLowerCase();
+                    if (!tiposValidos[tipo] || !esVisible(inp)) continue;
+
+                    var meta = [
+                      inp.id || '',
+                      inp.name || '',
+                      inp.placeholder || '',
+                      inp.getAttribute('aria-label') || '',
+                      inp.className || ''
+                    ].join(' ').toLowerCase();
+
+                    if (esImei) {
+                      if (meta.indexOf('imei') !== -1 ||
+                          meta.indexOf('serie') !== -1 ||
+                          meta.indexOf('numero') !== -1 ||
+                          meta.indexOf('número') !== -1 ||
+                          meta.indexOf('ingrese') !== -1 ||
+                          inp.maxLength === 15) {
+                        candidatosPrioritarios.push(inp);
+                      } else if (meta.indexOf('search') === -1 && meta.indexOf('buscar') === -1) {
+                        candidatosGenerales.push(inp);
+                      }
+                    } else {
+                      if (meta.indexOf('modelo') !== -1 ||
+                          meta.indexOf('model') !== -1 ||
+                          meta.indexOf('equipo') !== -1 ||
+                          meta.indexOf('marca') !== -1 ||
+                          meta.indexOf('buscar') !== -1) {
+                        candidatosPrioritarios.push(inp);
+                      } else {
+                        candidatosGenerales.push(inp);
+                      }
+                    }
+                  }
+                }
+
+                var listaFinal = candidatosPrioritarios.length > 0 ? candidatosPrioritarios : candidatosGenerales;
+                if (listaFinal.length > 0) {
+                  var elegido = listaFinal[0];
+                  if (forzar || elegido.value !== objetivo) {
+                    escribirValorNativo(elegido, objetivo);
+                  }
+                  return 'LLENADO_OK';
+                }
+                return 'SIN_INPUT';
+              } catch (err) {
+                return 'ERR';
+              }
+            })();
+        """.trimIndent()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun abrirVisorArcotelIntegrado(
         titulo: String,
         urlPrimaria: String,
         urlRespaldo: String,
-        datoCopiado: String
+        datoCopiado: String,
+        valorAutoLlenado: String = "",
+        esConsultaImei: Boolean = true
     ) {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val hayInternet = cm.getNetworkCapabilities(cm.activeNetwork)
@@ -2291,27 +2438,77 @@ class MainActivity : AppCompatActivity() {
         }
         colTit.addView(TextView(this).apply {
             text = titulo
-            textSize = 13.5f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
         colTit.addView(TextView(this).apply {
             text = datoCopiado
-            textSize = 10.5f
+            textSize = 10f
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cnt_celeste_suave))
         })
 
+        val webView = WebView(this).apply {
+            setBackgroundColor(Color.WHITE)
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                loadsImagesAutomatically = true
+                userAgentString = userAgentString.replace("; wv", "")
+            }
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+        if (valorAutoLlenado.isNotEmpty()) {
+            val btnReinyectar = TextView(this).apply {
+                text = "Auto-llenar"
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setPadding(dpAPx(9), dpAPx(6), dpAPx(9), dpAPx(6))
+                background = crearPastilla(
+                    ContextCompat.getColor(this@MainActivity, R.color.cnt_verde_whatsapp),
+                    ContextCompat.getColor(this@MainActivity, R.color.cnt_verde_borde),
+                    radioDp = 11
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dpAPx(6) }
+                setOnClickListener { v ->
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    copiarTextoPortapapeles("Consulta ARCOTEL", valorAutoLlenado, mostrarToast = false)
+                    val scriptForzado = construirScriptAutoLlenadoArcotel(
+                        valor = valorAutoLlenado,
+                        esImei = esConsultaImei,
+                        forzarReescritura = true
+                    )
+                    webView.evaluateJavascript(scriptForzado) { res ->
+                        if (res?.contains("LLENADO_OK") == true) {
+                            Toast.makeText(this@MainActivity, "Campo auto-llenado: $valorAutoLlenado", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this@MainActivity, "Copiado listo para pegar: $valorAutoLlenado", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            instalarEfectoResorte(btnReinyectar)
+            header.addView(btnReinyectar)
+        }
+
         val btnNavegador = TextView(this).apply {
-            text = "Navegador ↗"
-            textSize = 10.5f
+            text = "Chrome ↗"
+            textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
-            setPadding(dpAPx(10), dpAPx(6), dpAPx(10), dpAPx(6))
+            setPadding(dpAPx(9), dpAPx(6), dpAPx(9), dpAPx(6))
             background = crearPastilla(colorAzul, colorCian, radioDp = 11)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dpAPx(8) }
+            ).apply { marginEnd = dpAPx(6) }
             setOnClickListener { abrirEnlaceExterno(urlPrimaria) }
         }
 
@@ -2321,11 +2518,11 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dpAPx(34), dpAPx(34))
+            layoutParams = LinearLayout.LayoutParams(dpAPx(33), dpAPx(33))
             background = crearPastilla(
                 ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_fondo),
                 ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_borde),
-                radioDp = 17
+                radioDp = 16
             )
             setOnClickListener { dialogoWeb.dismiss() }
         }
@@ -2342,19 +2539,6 @@ class MainActivity : AppCompatActivity() {
         val marcoCentral = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
-
-        val webView = WebView(this).apply {
-            setBackgroundColor(Color.WHITE)
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                loadsImagesAutomatically = true
-                userAgentString = userAgentString.replace("; wv", "")
-            }
-        }
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
         val panelEstado = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2387,6 +2571,33 @@ class MainActivity : AppCompatActivity() {
 
         var usoRespaldo = false
         var cargaCompletada = false
+        var avisoAutoLlenadoMostrado = false
+
+        fun ejecutarInyeccionConReintentos() {
+            if (valorAutoLlenado.isEmpty()) return
+            val scriptNormal = construirScriptAutoLlenadoArcotel(
+                valor = valorAutoLlenado,
+                esImei = esConsultaImei,
+                forzarReescritura = false
+            )
+            val retrasos = listOf(150L, 750L, 1500L, 2600L)
+            for (delayMs in retrasos) {
+                handlerUI.postDelayed({
+                    if (dialogoWeb.isShowing) {
+                        webView.evaluateJavascript(scriptNormal) { res ->
+                            if (res?.contains("LLENADO_OK") == true && !avisoAutoLlenadoMostrado) {
+                                avisoAutoLlenadoMostrado = true
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Campo auto-llenado. Completa la verificación y consulta.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                }, delayMs)
+            }
+        }
 
         val vigilanciaTimeout = Runnable {
             if (!cargaCompletada) {
@@ -2418,6 +2629,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 cargaCompletada = true
                 panelEstado.visibility = View.GONE
+                ejecutarInyeccionConReintentos()
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
@@ -2705,7 +2917,7 @@ class MainActivity : AppCompatActivity() {
                     if (!cancelado.get()) {
                         handlerUI.post {
                             vistaVelocimetro.actualizarEstado(mbpsVivo, "Subida en vivo", esSubida = true)
-                            tvSubidaValor.text = String.format(Locale.US, "%.1f", subidaMbps)
+                            tvSubidaValor.text = String.format(Locale.US, "%.1f", mbpsVivo)
                         }
                     }
                 }
