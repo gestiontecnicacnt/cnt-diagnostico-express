@@ -66,6 +66,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -74,6 +75,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.card.MaterialCardView
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -100,6 +104,7 @@ class MainActivity : AppCompatActivity() {
         private const val URL_PORTAL_CNT = "https://www.cnt.com.ec/"
         private const val URL_ROBOT_PNG = "https://ia.cnt.gob.ec/assets/robot/robot.png"
         private const val URL_ARCOTEL_IMEI_PRIMARIA = "https://www.tucelularlegal.info/"
+        private const val URL_ARCOTEL_IMEI_RESPALDO = "https://tucelularlegal.arcotel.gob.ec/"
         private const val URL_ARCOTEL_HOMOLOGACION = "https://www.arcotel.gob.ec/homologacion/"
         private const val URL_POLITICA_PRIVACIDAD = "https://www.cnt.gob.ec"
         private const val PREFS_NAME = "cnt_diagnostico_prefs"
@@ -110,7 +115,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private enum class TipoIcono {
-        SOL, LUNA, SYNC, APN, RED, ROBOT, TELEFONO, VELOCIMETRO, ESCUDO, SIM, CHECK, ALERTA
+        SOL, LUNA, SYNC, APN, RED, ROBOT, TELEFONO, VELOCIMETRO, ESCUDO, SIM, CHECK, ALERTA, ESCANER
     }
 
     private enum class EstiloBotonModal {
@@ -141,15 +146,34 @@ class MainActivity : AppCompatActivity() {
         val tieneDatosAsignados: Boolean
     )
 
+    private data class InfoHardwareImei(
+        val imeisCompletos: List<String>,
+        val tacsPorBandeja: List<Pair<Int, String>>
+    )
+
     private val handlerUI = Handler(Looper.getMainLooper())
     private val ejecutorRed = Executors.newCachedThreadPool()
     private var cortinaFinalizada = false
     private var modoOscuroActivo = true
+    private var retornoFlujoInternoActivo = false
+    private var esperandoCopiaImeiAjustes = false
+
     private var listaBandejasDetectadas: List<InfoBandejaSim> = emptyList()
+    private var imeisExtraidosSesion: List<String> = emptyList()
+    private var ultimoImeiSeleccionado: String = ""
+    private var dialogoHomologacionActivo: Dialog? = null
+    private var campoImeiModalActivo: EditText? = null
     private var bitmapRobotCache: Bitmap? = null
 
     private var animPulsoHeader: ObjectAnimator? = null
     private var animPulsoAlerta: ObjectAnimator? = null
+
+    // Selector nativo de imágenes sin requerir permisos de galería (100% Google Play Policy)
+    private val selectorCapturaImei = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        procesarImagenCapturaImei(uri)
+    }
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var panelPrincipal: LinearLayout
@@ -252,7 +276,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRestart() {
         super.onRestart()
-        reproducirCortinaInicio()
+        if (retornoFlujoInternoActivo) {
+            retornoFlujoInternoActivo = false
+            cortinaFinalizada = true
+            layoutCortina.visibility = View.GONE
+            iniciarPulsosEnVivo()
+            ejecutarDiagnostico(animarTarjetas = false)
+        } else {
+            reproducirCortinaInicio()
+        }
     }
 
     override fun onResume() {
@@ -264,16 +296,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && cortinaFinalizada) {
+            verificarAutoCapturaImeiPortapapeles()
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         handlerUI.removeCallbacksAndMessages(null)
         detenerPulsosEnVivo()
-        cortinaFinalizada = false
+        if (!retornoFlujoInternoActivo) {
+            cortinaFinalizada = false
+        }
     }
 
     override fun onDestroy() {
         handlerUI.removeCallbacksAndMessages(null)
         detenerPulsosEnVivo()
+        if (dialogoHomologacionActivo?.isShowing == true) {
+            dialogoHomologacionActivo?.dismiss()
+        }
         super.onDestroy()
     }
 
@@ -493,7 +537,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 conn.disconnect()
             } catch (_: Exception) {
-                // Conserva el ícono vectorial en alta resolución si no hay conexión
             }
         }
     }
@@ -511,7 +554,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun crearPastilla(colorFondo: Int, colorBorde: Int, radioDp: Int = 12, grosorBordeDp: Int = 1): GradientDrawable {
+    private fun crearPastilla(
+        colorFondo: Int,
+        colorBorde: Int,
+        radioDp: Int = 12,
+        grosorBordeDp: Int = 1
+    ): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dpAPx(radioDp).toFloat()
@@ -534,7 +582,7 @@ class MainActivity : AppCompatActivity() {
         val modelo = Build.MODEL.orEmpty().trim()
         return when {
             modelo.startsWith(fabricante, ignoreCase = true) -> modelo
-            fabricante.isNotBlank() -> "${fabricante.replaceFirstChar { it.uppercase() }} $modelo"
+            fabricante.isNotBlank() -> "${fabricante.replaceFirstChar { it.uppercase() }}$modelo"
             else -> modelo.ifBlank { "Dispositivo Android" }
         }
     }
@@ -542,7 +590,7 @@ class MainActivity : AppCompatActivity() {
     private fun cargarTelemetriaDispositivo() {
         val equipo = obtenerNombreComercialEquipo()
         tvModeloDispositivo.text = "$equipo • Android ${Build.VERSION.RELEASE}"
-        tvSubHomologacion.text = "${Build.MODEL.orEmpty().ifBlank { "Equipo" }} • ARCOTEL"
+        tvSubHomologacion.text = "${Build.MODEL.orEmpty().ifBlank { "Equipo" }} • TAC / IMEI"
         tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
     }
 
@@ -757,7 +805,6 @@ class MainActivity : AppCompatActivity() {
             background = crearPastilla(colorSuperficie, colorBorde, radioDp = 22, grosorBordeDp = 1)
         }
 
-        // Encabezado del Modal: Icono Degradado + Títulos + Botón Cerrar
         val filaEncabezado = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -783,21 +830,19 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val tvInsignia = TextView(this).apply {
+        colTitulos.addView(TextView(this).apply {
             text = insignia.uppercase(Locale.getDefault())
             textSize = 9.5f
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.07f
             setTextColor(if (esOscuro) colorCianBrillante else colorAzul)
-        }
-        val tvTit = TextView(this).apply {
+        })
+        colTitulos.addView(TextView(this).apply {
             text = titulo
             textSize = 15.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTexto)
-        }
-        colTitulos.addView(tvInsignia)
-        colTitulos.addView(tvTit)
+        })
 
         filaEncabezado.addView(circuloIcono)
         filaEncabezado.addView(colTitulos)
@@ -821,13 +866,11 @@ class MainActivity : AppCompatActivity() {
 
         tarjetaRaiz.addView(filaEncabezado)
 
-        // Contenedor desplazable interno por si el contenido es amplio en pantallas compactas
         val scrollInterno = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dpAPx(10) }
         }
         val cuerpoModal = LinearLayout(this).apply {
@@ -839,17 +882,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (!subtitulo.isNullOrBlank()) {
-            val tvSub = TextView(this).apply {
+            cuerpoModal.addView(TextView(this).apply {
                 text = subtitulo
                 textSize = 12f
                 setTextColor(colorSubtexto)
                 setLineSpacing(0f, 1.18f)
                 setPadding(0, 0, 0, dpAPx(8))
-            }
-            cuerpoModal.addView(tvSub)
+            })
         }
 
-        // Tarjetas estructuradas de datos
         filasDatos.forEach { fila ->
             val fondoTarjeta = when {
                 fila.esAlerta -> ContextCompat.getColor(this, R.color.cnt_rojo_pastel)
@@ -882,25 +923,22 @@ class MainActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dpAPx(6) }
             }
-            val tvLbl = TextView(this).apply {
+            itemCard.addView(TextView(this).apply {
                 text = fila.etiqueta.uppercase(Locale.getDefault())
                 textSize = 9.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorEtiqueta)
-            }
-            val tvVal = TextView(this).apply {
+            })
+            itemCard.addView(TextView(this).apply {
                 text = fila.valor
                 textSize = 12.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorVal)
                 setPadding(0, dpAPx(2), 0, 0)
-            }
-            itemCard.addView(tvLbl)
-            itemCard.addView(tvVal)
+            })
             cuerpoModal.addView(itemCard)
         }
 
-        // Pasos numerados corporativos
         if (pasosGuia.isNotEmpty()) {
             val cajaPasos = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -920,7 +958,7 @@ class MainActivity : AppCompatActivity() {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { if (idx < pasosGuia.lastIndex) bottomMargin = dpAPx(7) }
                 }
-                val tvNum = TextView(this).apply {
+                filaPaso.addView(TextView(this).apply {
                     text = "${idx + 1}"
                     textSize = 10.5f
                     typeface = Typeface.DEFAULT_BOLD
@@ -931,16 +969,14 @@ class MainActivity : AppCompatActivity() {
                         topMargin = dpAPx(1)
                     }
                     background = crearCirculo(colorCian)
-                }
-                val tvPaso = TextView(this).apply {
+                })
+                filaPaso.addView(TextView(this).apply {
                     text = textoPaso
                     textSize = 11.5f
                     setTextColor(colorTexto)
                     setLineSpacing(0f, 1.15f)
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                filaPaso.addView(tvNum)
-                filaPaso.addView(tvPaso)
+                })
                 cajaPasos.addView(filaPaso)
             }
             cuerpoModal.addView(cajaPasos)
@@ -951,13 +987,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         scrollInterno.addView(cuerpoModal)
-        scrollInterno.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dpAPx(10) }
         tarjetaRaiz.addView(scrollInterno)
 
-        // Botonera Corporativa Redondeada
         val colBotones = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -969,11 +1000,11 @@ class MainActivity : AppCompatActivity() {
         botones.forEachIndexed { idx, cfg ->
             val btn = TextView(this).apply {
                 text = cfg.texto
-                textSize = 12.5f
+                textSize = 12.2f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                minHeight = dpAPx(44)
-                setPadding(dpAPx(14), dpAPx(11), dpAPx(14), dpAPx(11))
+                minHeight = dpAPx(43)
+                setPadding(dpAPx(14), dpAPx(10), dpAPx(14), dpAPx(10))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1183,11 +1214,11 @@ class MainActivity : AppCompatActivity() {
             mostrarModalCorporativo(
                 insignia = "CNT EP • DIAGNÓSTICO SEGURO",
                 titulo = "Lectura de Bandejas SIM y Red",
-                subtitulo = "Autoriza el acceso de solo lectura para identificar tus líneas activas y tecnología de conexión:",
+                subtitulo = "Autoriza el acceso de solo lectura para identificar tus líneas activas, código TAC y tecnología móvil:",
                 icono = TipoIcono.SIM,
                 cancelable = false,
                 filasDatos = listOf(
-                    FilaDatoModal("Bandejas y eSIM", "Identifica Bandeja 1, Bandeja 2 y perfiles eSIM"),
+                    FilaDatoModal("Bandejas y eSIM", "Identifica Bandeja 1, Bandeja 2, eSIM y código TAC de radio"),
                     FilaDatoModal("Estado de Red", "Detecta tecnología 5G / 4G LTE / 3G y línea de datos"),
                     FilaDatoModal("Privacidad Garantizada", "No accede a llamadas, contactos ni ubicación", esExito = true)
                 ),
@@ -1224,2035 +1255,4 @@ class MainActivity : AppCompatActivity() {
 
     // ================= DIAGNÓSTICO EN TIEMPO REAL + DUAL SIM / eSIM =================
 
-    private fun leerBandejasSimActivas(tmDefault: TelephonyManager): List<InfoBandejaSim> {
-        val tienePermiso = ContextCompat.checkSelfPermission(
-            this, Manifest.permission.READ_PHONE_STATE
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (!tienePermiso) return emptyList()
-
-        return try {
-            val subManager = getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
-            val dataSubId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                SubscriptionManager.getDefaultDataSubscriptionId()
-            } else {
-                -1
-            }
-
-            val subs = subManager.activeSubscriptionInfoList.orEmpty().sortedBy { it.simSlotIndex }
-            subs.map { info ->
-                val bandeja = if (info.simSlotIndex >= 0) info.simSlotIndex + 1 else 1
-                val esEsim = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.isEmbedded else false
-                val carrier = info.carrierName?.toString().orEmpty()
-                    .ifBlank { info.displayName?.toString().orEmpty() }
-                    .ifBlank { tmDefault.networkOperatorName.orEmpty() }
-                    .ifBlank { "Operadora" }
-                val plmn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    "${info.mccString.orEmpty()}${info.mncString.orEmpty()}"
-                } else {
-                    @Suppress("DEPRECATION")
-                    if (info.mcc > 0) "${info.mcc}${info.mnc.toString().padStart(2, '0')}" else ""
-                }
-                val esCnt = plmn == "74002" || carrier.contains("CNT", ignoreCase = true)
-                val esDatos = dataSubId != -1 && info.subscriptionId == dataSubId
-
-                InfoBandejaSim(
-                    subId = info.subscriptionId,
-                    numeroBandeja = bandeja,
-                    esEsim = esEsim,
-                    operadora = carrier.trim(),
-                    plmn = plmn,
-                    esCnt = esCnt,
-                    tieneDatosAsignados = esDatos
-                )
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun ejecutarDiagnostico(animarTarjetas: Boolean) {
-        val telephonyManager = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-        val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-
-        val horaActual = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-        tvEstadoEscaneoHeader.text = "EN VIVO • $horaActual"
-        tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
-
-        listaBandejasDetectadas = leerBandejasSimActivas(telephonyManager)
-
-        val nombreOperadorBase = telephonyManager.networkOperatorName.orEmpty().ifBlank { "No detectado" }
-        val codigoOperadorBase = telephonyManager.simOperator.orEmpty()
-            .ifBlank { telephonyManager.networkOperator.orEmpty() }
-        val simListaBase = telephonyManager.simState == TelephonyManager.SIM_STATE_READY
-
-        val chipCnt: InfoBandejaSim? = listaBandejasDetectadas.firstOrNull { it.esCnt }
-        val chipDatos: InfoBandejaSim? = listaBandejasDetectadas.firstOrNull { it.tieneDatosAsignados }
-            ?: listaBandejasDetectadas.firstOrNull()
-
-        val hayAlgunChipCnt: Boolean
-        val datosEnOtraOperadora: Boolean
-
-        if (listaBandejasDetectadas.isNotEmpty()) {
-            hayAlgunChipCnt = chipCnt != null
-            datosEnOtraOperadora = hayAlgunChipCnt && chipDatos != null && !chipDatos.esCnt
-
-            if (listaBandejasDetectadas.size >= 2) {
-                val b1 = listaBandejasDetectadas[0]
-                val b2 = listaBandejasDetectadas[1]
-                val tag1 = if (b1.esEsim) "eSIM" else "B${b1.numeroBandeja}"
-                val tag2 = if (b2.esEsim) "eSIM" else "B${b2.numeroBandeja}"
-                tvOperador.text = "$tag1: ${acortarOperadora(b1.operadora)} • $tag2: ${acortarOperadora(b2.operadora)}"
-                tvSubOperador.text = "Dual activo • Toca para detalle"
-
-                val etiquetaDatos = chipDatos?.let {
-                    if (it.esEsim) "Datos: eSIM (${acortarOperadora(it.operadora)})"
-                    else "Datos: B${it.numeroBandeja} (${acortarOperadora(it.operadora)})"
-                } ?: "2 líneas detectadas"
-
-                val tieneEsim = listaBandejasDetectadas.any { it.esEsim }
-                tvEstadoSim.text = if (tieneEsim) "SIM + eSIM Activas" else "2 SIMs Activas"
-                tvSubSim.text = etiquetaDatos
-            } else {
-                val unico = listaBandejasDetectadas[0]
-                val prefijo = if (unico.esEsim) "eSIM" else "B${unico.numeroBandeja}"
-                val sufijoPlmn = if (unico.plmn.isNotBlank()) " (${unico.plmn})" else ""
-                tvOperador.text = "$prefijo: ${unico.operadora}$sufijoPlmn"
-                tvSubOperador.text = if (unico.esEsim) "Perfil digital eSIM (Toca +)" else "Bandeja ${unico.numeroBandeja} activa (Toca +)"
-
-                tvEstadoSim.text = if (unico.esEsim) "eSIM Activa / Lista" else "SIM Física Lista"
-                tvSubSim.text = "Bandeja ${unico.numeroBandeja} operativa"
-            }
-        } else {
-            hayAlgunChipCnt = codigoOperadorBase == "74002" || nombreOperadorBase.contains("CNT", ignoreCase = true)
-            datosEnOtraOperadora = false
-
-            tvOperador.text = if (codigoOperadorBase.isNotBlank()) {
-                "$nombreOperadorBase ($codigoOperadorBase)"
-            } else {
-                nombreOperadorBase
-            }
-            tvSubOperador.text = "Red móvil registrada"
-
-            tvEstadoSim.text = when (telephonyManager.simState) {
-                TelephonyManager.SIM_STATE_READY -> "Activa / Lista"
-                TelephonyManager.SIM_STATE_ABSENT -> "Sin chip SIM / eSIM"
-                TelephonyManager.SIM_STATE_PIN_REQUIRED -> "Requiere PIN"
-                TelephonyManager.SIM_STATE_PUK_REQUIRED -> "Requiere PUK"
-                TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "Bloqueada"
-                else -> "No disponible"
-            }
-            tvSubSim.text = "Disponibilidad del chip"
-        }
-
-        val tmParaLectura = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && chipDatos != null) {
-            telephonyManager.createForSubscriptionId(chipDatos.subId)
-        } else {
-            telephonyManager
-        }
-
-        val tecnologia = obtenerTecnologiaRed(tmParaLectura)
-        tvTecnologiaRed.text = tecnologia
-
-        val redActiva = connectivityManager.activeNetwork
-        val capacidades = connectivityManager.getNetworkCapabilities(redActiva)
-        val wifiActivo = capacidades?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        val celularActivo = capacidades?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
-        val internetCelularValidado = celularActivo &&
-            capacidades?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-
-        val datosActivos = obtenerEstadoDatosMoviles(tmParaLectura, celularActivo)
-        tvDatosMoviles.text = if (datosActivos) "Activados" else "Desactivados"
-        tvSubDatos.text = when {
-            !datosActivos -> "Interruptor apagado"
-            datosEnOtraOperadora && chipDatos != null -> "Usando ${acortarOperadora(chipDatos.operadora)}"
-            chipDatos != null && chipDatos.esEsim -> "Activos en eSIM CNT"
-            chipDatos != null -> "Activos en Bandeja ${chipDatos.numeroBandeja}"
-            else -> "Estado del interruptor"
-        }
-
-        val senal = obtenerCalidadSenal(tmParaLectura)
-        tvCalidadSenal.text = senal
-
-        tvConexionActiva.text = when {
-            wifiActivo -> "Wi-Fi"
-            celularActivo -> "Datos Móviles"
-            else -> "Sin conexión"
-        }
-
-        val bordeNormal = ContextCompat.getColor(
-            this, if (modoOscuroActivo) R.color.cnt_oscuro_borde else R.color.cnt_borde_tarjeta
-        )
-        val bordeAlerta = ContextCompat.getColor(this, R.color.cnt_rojo_borde)
-        val simEfectivaLista = simListaBase || listaBandejasDetectadas.isNotEmpty()
-
-        cardItemOperador.strokeColor = if (hayAlgunChipCnt) bordeNormal else bordeAlerta
-        cardItemSim.strokeColor = if (simEfectivaLista && !datosEnOtraOperadora) bordeNormal else bordeAlerta
-        cardItemTecnologia.strokeColor = if (tecnologia.contains("Sin") || tecnologia.contains("Requiere")) bordeAlerta else bordeNormal
-        cardItemDatos.strokeColor = if (datosActivos && !datosEnOtraOperadora) bordeNormal else bordeAlerta
-        cardItemSenal.strokeColor = if (senal.startsWith("Sin")) bordeAlerta else bordeNormal
-        cardItemConexion.strokeColor = if (!wifiActivo && !celularActivo) bordeAlerta else bordeNormal
-
-        when {
-            !simEfectivaLista -> actualizarCajaAlerta(
-                mensaje = "Falta SIM / eSIM: No se detecta tarjeta SIM ni perfil eSIM activo en las bandejas.",
-                etiqueta = "REVISAR SIM",
-                esAlertaRojoPastel = true
-            )
-            !hayAlgunChipCnt -> actualizarCajaAlerta(
-                mensaje = "Sin línea CNT detectada: Las bandejas activas no registran red CNT EP (74002).",
-                etiqueta = "OTRA RED",
-                esAlertaRojoPastel = true
-            )
-            datosEnOtraOperadora && chipCnt != null && chipDatos != null -> {
-                val ubicacionCnt = if (chipCnt.esEsim) "eSIM" else "Bandeja ${chipCnt.numeroBandeja}"
-                actualizarCajaAlerta(
-                    mensaje = "Datos en otra SIM: CNT está en $ubicacionCnt, pero los datos usan ${chipDatos.operadora}. Cambia la SIM de datos.",
-                    etiqueta = "CAMBIAR SIM DATOS",
-                    esAlertaRojoPastel = true
-                )
-            }
-            !datosActivos -> actualizarCajaAlerta(
-                mensaje = "Datos Móviles apagados: Enciéndelos en tu teléfono para validar salida en red CNT.",
-                etiqueta = "DATOS APAGADOS",
-                esAlertaRojoPastel = true
-            )
-            wifiActivo -> actualizarCajaAlerta(
-                mensaje = "Prueba pendiente: Apaga el Wi-Fi y toca 'Actualizar' para comprobar el APN $APN_CNT.",
-                etiqueta = "APAGAR WI-FI",
-                esAlertaRojoPastel = true
-            )
-            internetCelularValidado -> {
-                val tipoLinea = if (chipCnt?.esEsim == true) "eSIM" else "SIM"
-                actualizarCajaAlerta(
-                    mensaje = "Configuración operativa: $tipoLinea CNT conectada correctamente con APN $APN_CNT.",
-                    etiqueta = "OPERATIVO",
-                    esAlertaRojoPastel = false
-                )
-            }
-            else -> actualizarCajaAlerta(
-                mensaje = "Falta configurar APN: Datos encendidos sin Internet. Toca 'Configurar APN / eSIM' para aplicar $APN_CNT.",
-                etiqueta = "REVISAR APN",
-                esAlertaRojoPastel = true
-            )
-        }
-
-        if (animarTarjetas) {
-            tarjetasResultados.forEachIndexed { i, card ->
-                card.alpha = 0.55f
-                card.scaleX = 0.96f
-                card.scaleY = 0.96f
-                card.animate()
-                    .alpha(1f).scaleX(1f).scaleY(1f)
-                    .setStartDelay(i * 35L)
-                    .setDuration(220L)
-                    .setInterpolator(DecelerateInterpolator())
-                    .start()
-            }
-        }
-    }
-
-    private fun acortarOperadora(nombre: String): String {
-        return when {
-            nombre.contains("CNT", ignoreCase = true) -> "CNT"
-            nombre.length > 10 -> nombre.take(10).trim()
-            else -> nombre
-        }
-    }
-
-    // ================= MODALES CORPORATIVOS DE CADA FUNCIÓN =================
-
-    private fun mostrarDetalleBandejasSim() {
-        val tm = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-        val ranurasTotales = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) tm.phoneCount else 1
-        val filas = mutableListOf<FilaDatoModal>()
-
-        filas.add(FilaDatoModal("Capacidad del Equipo", "$ranurasTotales ranura(s) telefónicas soportadas"))
-
-        if (listaBandejasDetectadas.isEmpty()) {
-            filas.add(FilaDatoModal("Línea Detectada", "${tvOperador.text} • ${tvEstadoSim.text}"))
-            filas.add(
-                FilaDatoModal(
-                    "Sugerencia",
-                    "Toca 'Actualizar Diagnóstico' y concede permiso telefónico para desglosar Bandeja 1, Bandeja 2 y eSIM.",
-                    esAlerta = true
-                )
-            )
-        } else {
-            listaBandejasDetectadas.forEach { b ->
-                val formatoChip = if (b.esEsim) "Perfil Digital eSIM" else "SIM Física"
-                val rol = if (b.tieneDatosAsignados) "Línea activa de Datos Móviles" else "Línea de Voz y SMS"
-                val plmnTxt = if (b.plmn.isNotBlank()) "PLMN ${b.plmn}" else "Red activa"
-                filas.add(
-                    FilaDatoModal(
-                        etiqueta = "Bandeja ${b.numeroBandeja} • $formatoChip",
-                        valor = "${b.operadora} ($plmnTxt)\n$rol",
-                        esExito = b.esCnt && b.tieneDatosAsignados,
-                        esAlerta = !b.esCnt && b.tieneDatosAsignados
-                    )
-                )
-            }
-            if (ranurasTotales >= 2 && listaBandejasDetectadas.size == 1) {
-                val libre = if (listaBandejasDetectadas[0].numeroBandeja == 1) 2 else 1
-                filas.add(FilaDatoModal("Bandeja $libre", "Ranura libre o desactivada"))
-            }
-        }
-
-        mostrarModalCorporativo(
-            insignia = "CNT EP • LECTURA MULTI-SIM",
-            titulo = "Detalle de Bandejas SIM y eSIM",
-            icono = TipoIcono.SIM,
-            filasDatos = filas,
-            botones = listOf(
-                AccionModal("Abrir Ajustes de Tarjetas SIM", EstiloBotonModal.ACENTO_CIAN) {
-                    abrirAjustesSeguros(Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
-                },
-                AccionModal("Entendido", EstiloBotonModal.NEUTRO_CERRAR)
-            )
-        )
-    }
-
-    private fun mostrarAsistenteApnCorporativo() {
-        copiarTextoPortapapeles("APN CNT", APN_CNT, mostrarToast = false)
-        val chipCnt = listaBandejasDetectadas.firstOrNull { it.esCnt }
-        val ubicacion = when {
-            chipCnt == null -> "Tu línea CNT (SIM física o perfil eSIM)"
-            chipCnt.esEsim -> "Perfil eSIM CNT (Bandeja ${chipCnt.numeroBandeja})"
-            else -> "Bandeja ${chipCnt.numeroBandeja} • ${chipCnt.operadora}"
-        }
-
-        mostrarModalCorporativo(
-            insignia = "CONFIGURACIÓN ASISTIDA • SIM / eSIM",
-            titulo = "Configurar Punto de Acceso CNT",
-            subtitulo = "Ya copiamos el APN oficial en tu portapapeles para que solo tengas que pegarlo:",
-            icono = TipoIcono.APN,
-            filasDatos = listOf(
-                FilaDatoModal("APN Copiado Automáticamente ✓", APN_CNT, esExito = true),
-                FilaDatoModal("Línea donde aplicar", ubicacion)
-            ),
-            pasosGuia = listOf(
-                "Toca el botón inferior 'Ir a Ajustes de APN' y verifica estar en tu línea CNT.",
-                "Presiona el ícono (+) o 'Nuevo APN' en la parte superior.",
-                "En 'Nombre' escribe CNT EP y en 'APN' mantén presionado y selecciona Pegar ($APN_CNT).",
-                "Toca el menú (⋮) → Guardar y deja marcado el círculo junto a CNT EP."
-            ),
-            botones = listOf(
-                AccionModal("Ir a Ajustes de APN", EstiloBotonModal.PRIMARIO_AZUL) {
-                    abrirAjustesApnConSubId(chipCnt?.subId)
-                },
-                AccionModal("Copiar APN nuevamente", EstiloBotonModal.SECUNDARIO_BORDE, cerrarAlTocar = false) {
-                    copiarTextoPortapapeles("APN CNT", APN_CNT, mostrarToast = true)
-                },
-                AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
-            )
-        )
-    }
-
-    private fun abrirAjustesApnConSubId(subId: Int?) {
-        try {
-            val intent = Intent(Settings.ACTION_APN_SETTINGS).apply {
-                if (subId != null && subId != -1) {
-                    putExtra("sub_id", subId)
-                }
-            }
-            startActivity(intent)
-        } catch (_: Exception) {
-            abrirAjustesSeguros(Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
-        }
-    }
-
-    private fun mostrarModalRefrescarRed() {
-        mostrarModalCorporativo(
-            insignia = "OPTIMIZACIÓN DE SEÑAL • CNT EP",
-            titulo = "Refrescar Red y Modo Móvil",
-            subtitulo = "Reinicia el registro de tu antena o selecciona la tecnología preferida sin apagar el equipo:",
-            icono = TipoIcono.RED,
-            filasDatos = listOf(
-                FilaDatoModal(
-                    "Refrescar Antena (Modo Avión)",
-                    "Activa Modo Avión durante 10 segundos y apágalo para renovar tu IP y registro en radiobase CNT."
-                ),
-                FilaDatoModal(
-                    "Selector 5G / 4G LTE / 3G",
-                    "Abre la configuración de modo de red preferido y selección automática de operador."
-                )
-            ),
-            botones = listOf(
-                AccionModal("Abrir Modo Avión (Refrescar Red)", EstiloBotonModal.ACENTO_CIAN) {
-                    Toast.makeText(this, "Activa Modo Avión 10 segundos y desactívalo", Toast.LENGTH_LONG).show()
-                    abrirAjustesSeguros(Settings.ACTION_AIRPLANE_MODE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
-                },
-                AccionModal("Cambiar Modo 5G / 4G / 3G", EstiloBotonModal.PRIMARIO_AZUL) {
-                    abrirAjustesSeguros(Settings.ACTION_NETWORK_OPERATOR_SETTINGS, Settings.ACTION_DATA_ROAMING_SETTINGS)
-                },
-                AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
-            )
-        )
-    }
-
-    // ================= HOMOLOGACIÓN ARCOTEL Y VALIDADOR IMEI SIN ERRORES =================
-
-    private fun validarImeiLuhnGsma(imei: String): Boolean {
-        if (imei.length != 15 || !imei.all { it.isDigit() } || imei == "000000000000000") return false
-        var suma = 0
-        for (i in 0 until 15) {
-            var digito = imei[i].digitToInt()
-            if (i % 2 == 1) {
-                digito *= 2
-                if (digito > 9) digito -= 9
-            }
-            suma += digito
-        }
-        return suma % 10 == 0
-    }
-
-    private fun mostrarModalHomologacionArcotel() {
-        val marca = Build.BRAND.orEmpty().replaceFirstChar { it.uppercase() }.ifBlank { "Android" }
-        val codigoModelo = Build.MODEL.orEmpty().ifBlank { "Genérico" }
-        val formatoSim = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_EUICC)
-        ) {
-            "Compatible con SIM Física y eSIM"
-        } else {
-            "SIM Física Estándar • Red 4G LTE / 3G"
-        }
-
-        copiarTextoPortapapeles("Modelo Equipo", codigoModelo, mostrarToast = false)
-
-        val esOscuro = modoOscuroActivo
-        val colorCaja = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_caja else R.color.cnt_gris_caja
-        )
-        val colorTexto = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_texto else R.color.cnt_texto_principal
-        )
-        val colorHint = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_subtexto else R.color.cnt_texto_secundario
-        )
-        val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
-
-        val bloqueInputImei = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dpAPx(4), 0, dpAPx(4))
-        }
-        val tvLabelInput = TextView(this).apply {
-            text = "PRE-VALIDADOR DE IMEI (OPCIONAL • 15 DÍGITOS)"
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(colorCian)
-            setPadding(dpAPx(2), 0, 0, dpAPx(5))
-        }
-        val etImei = EditText(this).apply {
-            hint = "Pega o escribe aquí tu IMEI de 15 dígitos"
-            setHintTextColor(colorHint)
-            setTextColor(colorTexto)
-            textSize = 13f
-            inputType = InputType.TYPE_CLASS_NUMBER
-            filters = arrayOf(InputFilter.LengthFilter(15))
-            setPadding(dpAPx(13), dpAPx(11), dpAPx(13), dpAPx(11))
-            background = crearPastilla(colorCaja, colorCian, radioDp = 12)
-        }
-        bloqueInputImei.addView(tvLabelInput)
-        bloqueInputImei.addView(etImei)
-
-        mostrarModalCorporativo(
-            insignia = "VERIFICACIÓN OFICIAL • ARCOTEL",
-            titulo = "Homologación y Consulta IMEI",
-            subtitulo = "Datos técnicos detectados en tu equipo (el modelo ya quedó copiado para tu consulta):",
-            icono = TipoIcono.ESCUDO,
-            filasDatos = listOf(
-                FilaDatoModal("Marca y Modelo Técnico Copiado ✓", "$marca • $codigoModelo", esExito = true),
-                FilaDatoModal("Compatibilidad de Radio", formatoSim)
-            ),
-            vistaExtra = bloqueInputImei,
-            botones = listOf(
-                AccionModal("Validar IMEI / Consultar Portal ARCOTEL", EstiloBotonModal.PRIMARIO_AZUL, cerrarAlTocar = false) {
-                    val imeiIngresado = etImei.text?.toString()?.trim().orEmpty()
-                    if (imeiIngresado.isNotEmpty()) {
-                        if (validarImeiLuhnGsma(imeiIngresado)) {
-                            val tac = imeiIngresado.take(8)
-                            copiarTextoPortapapeles("IMEI", imeiIngresado, mostrarToast = false)
-                            mostrarModalCorporativo(
-                                insignia = "PRE-VALIDACIÓN GSMA EXITOSA",
-                                titulo = "Formato de IMEI Auténtico",
-                                subtitulo = "El número cumple el estándar internacional GSMA y quedó copiado en tu portapapeles:",
-                                icono = TipoIcono.CHECK,
-                                filasDatos = listOf(
-                                    FilaDatoModal("IMEI Verificado y Copiado ✓", imeiIngresado, esExito = true),
-                                    FilaDatoModal("Código TAC de Fabricante", "$tac ($marca • $codigoModelo)")
-                                ),
-                                botones = listOf(
-                                    AccionModal("Abrir Consulta Oficial ARCOTEL", EstiloBotonModal.VERDE_CORPORATIVO) {
-                                        abrirVisorArcotelIntegrado(
-                                            titulo = "Consulta Oficial de IMEI",
-                                            urlPrimaria = URL_ARCOTEL_IMEI_PRIMARIA,
-                                            urlRespaldo = URL_ARCOTEL_HOMOLOGACION,
-                                            datoCopiado = "IMEI copiado: $imeiIngresado"
-                                        )
-                                    },
-                                    AccionModal("Volver", EstiloBotonModal.NEUTRO_CERRAR)
-                                )
-                            )
-                        } else {
-                            mostrarModalCorporativo(
-                                insignia = "REVISIÓN DE ESCRITURA",
-                                titulo = "Verifica los dígitos del IMEI",
-                                subtitulo = "El código ingresado (${imeiIngresado.length}/15 dígitos) no coincide con el dígito verificador oficial GSMA.",
-                                icono = TipoIcono.ALERTA,
-                                filasDatos = listOf(
-                                    FilaDatoModal(
-                                        "Número revisado",
-                                        "$imeiIngresado — Revisa que tenga los 15 números exactos sin espacios.",
-                                        esAlerta = true
-                                    )
-                                ),
-                                botones = listOf(
-                                    AccionModal("Cómo ver mi IMEI exacto", EstiloBotonModal.ACENTO_CIAN) {
-                                        mostrarModalObtenerImeiSinError()
-                                    },
-                                    AccionModal("Corregir número", EstiloBotonModal.NEUTRO_CERRAR)
-                                )
-                            )
-                        }
-                    } else {
-                        abrirVisorArcotelIntegrado(
-                            titulo = "Homologación y Consulta ARCOTEL",
-                            urlPrimaria = URL_ARCOTEL_IMEI_PRIMARIA,
-                            urlRespaldo = URL_ARCOTEL_HOMOLOGACION,
-                            datoCopiado = "Modelo copiado: $codigoModelo"
-                        )
-                    }
-                },
-                AccionModal("Obtener mi IMEI en el Teléfono", EstiloBotonModal.ACENTO_CIAN) {
-                    mostrarModalObtenerImeiSinError()
-                },
-                AccionModal("Certificados por Modelo ($codigoModelo)", EstiloBotonModal.SECUNDARIO_BORDE) {
-                    copiarTextoPortapapeles("Modelo Equipo", codigoModelo, mostrarToast = true)
-                    abrirVisorArcotelIntegrado(
-                        titulo = "Homologación por Modelo",
-                        urlPrimaria = URL_ARCOTEL_HOMOLOGACION,
-                        urlRespaldo = URL_ARCOTEL_IMEI_PRIMARIA,
-                        datoCopiado = "Modelo copiado: $codigoModelo"
-                    )
-                },
-                AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
-            )
-        )
-    }
-
-    private fun mostrarModalObtenerImeiSinError() {
-        mostrarModalCorporativo(
-            insignia = "GUÍA RÁPIDA SIN ERRORES • ANDROID",
-            titulo = "Cómo visualizar tu IMEI",
-            subtitulo = "Elige cualquiera de estas dos opciones seguras (en el teclado nunca presiones el botón de llamar):",
-            icono = TipoIcono.TELEFONO,
-            pasosGuia = listOf(
-                "Opción Directa (Recomendada): Toca 'Ver en Ajustes del Teléfono' para leer IMEI 1, IMEI 2 y Modelo en 'Acerca del dispositivo'.",
-                "Opción Teclado: Toca 'Abrir Teclado con *#06' y digita manualmente solo el último símbolo # (sin presionar llamar)."
-            ),
-            botones = listOf(
-                AccionModal("Ver IMEI en Ajustes del Teléfono", EstiloBotonModal.PRIMARIO_AZUL) {
-                    abrirAjustesSeguros(Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS)
-                },
-                AccionModal("Abrir Teclado con *#06 (Tocar solo #)", EstiloBotonModal.SECUNDARIO_BORDE) {
-                    Toast.makeText(this, "Presiona únicamente la tecla # al final (NO pulses llamar)", Toast.LENGTH_LONG).show()
-                    try {
-                        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode("*#06")}")))
-                    } catch (_: Exception) {
-                        abrirAjustesSeguros(Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS)
-                    }
-                },
-                AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
-            )
-        )
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun abrirVisorArcotelIntegrado(
-        titulo: String,
-        urlPrimaria: String,
-        urlRespaldo: String,
-        datoCopiado: String
-    ) {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val hayInternet = cm.getNetworkCapabilities(cm.activeNetwork)
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-
-        if (!hayInternet) {
-            mostrarModalCorporativo(
-                insignia = "CONEXIÓN REQUERIDA",
-                titulo = "Sin acceso a Internet",
-                subtitulo = "Para consultar la base en línea de ARCOTEL necesitas conexión Wi-Fi o Datos Móviles activos.",
-                icono = TipoIcono.ALERTA,
-                filasDatos = listOf(FilaDatoModal("Dato listo en portapapeles", datoCopiado, esExito = true)),
-                botones = listOf(AccionModal("Entendido", EstiloBotonModal.PRIMARIO_AZUL))
-            )
-            return
-        }
-
-        val dialogoWeb = Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar)
-        dialogoWeb.requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-        val colorNoche = ContextCompat.getColor(this, R.color.cnt_azul_noche)
-        val colorAzul = ContextCompat.getColor(this, R.color.cnt_azul_institucional)
-        val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
-
-        val raiz = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F4F8FC"))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(colorNoche, colorAzul))
-            setPadding(dpAPx(12), dpAPx(10), dpAPx(12), dpAPx(10))
-        }
-
-        val colTit = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        colTit.addView(TextView(this).apply {
-            text = titulo
-            textSize = 13.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-        })
-        colTit.addView(TextView(this).apply {
-            text = datoCopiado
-            textSize = 10.5f
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cnt_celeste_suave))
-        })
-
-        val btnNavegador = TextView(this).apply {
-            text = "Navegador ↗"
-            textSize = 10.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dpAPx(10), dpAPx(6), dpAPx(10), dpAPx(6))
-            background = crearPastilla(colorAzul, colorCian, radioDp = 11)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dpAPx(8) }
-            setOnClickListener { abrirEnlaceExterno(urlPrimaria) }
-        }
-
-        val btnCerrar = TextView(this).apply {
-            text = "✕"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dpAPx(34), dpAPx(34))
-            background = crearPastilla(
-                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_fondo),
-                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_borde),
-                radioDp = 17
-            )
-            setOnClickListener { dialogoWeb.dismiss() }
-        }
-
-        header.addView(colTit)
-        header.addView(btnNavegador)
-        header.addView(btnCerrar)
-
-        val barraCarga = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpAPx(3))
-        }
-
-        val marcoCentral = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-
-        val webView = WebView(this).apply {
-            setBackgroundColor(Color.WHITE)
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                loadsImagesAutomatically = true
-                userAgentString = userAgentString.replace("; wv", "")
-            }
-        }
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-
-        val panelEstado = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dpAPx(24), dpAPx(24), dpAPx(24), dpAPx(24))
-            setBackgroundColor(Color.parseColor("#F4F8FC"))
-        }
-        val spinner = ProgressBar(this)
-        val tvMensajeCarga = TextView(this).apply {
-            text = "Conectando con el portal oficial de homologación..."
-            textSize = 12.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0F172A"))
-            gravity = Gravity.CENTER
-            setPadding(0, dpAPx(12), 0, dpAPx(8))
-        }
-        val btnAlterno = TextView(this).apply {
-            text = "Abrir Portal Alterno / Chrome"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            visibility = View.GONE
-            setPadding(dpAPx(16), dpAPx(10), dpAPx(16), dpAPx(10))
-            background = crearBotonDegradado(colorNoche, colorCian, radioDp = 13)
-            setOnClickListener { abrirEnlaceExterno(urlRespaldo) }
-        }
-        panelEstado.addView(spinner)
-        panelEstado.addView(tvMensajeCarga)
-        panelEstado.addView(btnAlterno)
-
-        var usoRespaldo = false
-        var cargaCompletada = false
-
-        val vigilanciaTimeout = Runnable {
-            if (!cargaCompletada) {
-                if (!usoRespaldo) {
-                    usoRespaldo = true
-                    tvMensajeCarga.text = "Conmutando al servidor alterno de ARCOTEL..."
-                    webView.loadUrl(urlRespaldo)
-                } else {
-                    spinner.visibility = View.GONE
-                    tvMensajeCarga.text = "El servidor externo de ARCOTEL presenta alta latencia en este momento.\nPuedes continuar en tu navegador externo con tu dato ya copiado."
-                    btnAlterno.visibility = View.VISIBLE
-                }
-            }
-        }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                barraCarga.progress = newProgress
-                if (newProgress >= 75) {
-                    cargaCompletada = true
-                    panelEstado.visibility = View.GONE
-                    barraCarga.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
-                }
-            }
-        }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                cargaCompletada = true
-                panelEstado.visibility = View.GONE
-            }
-
-            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                if (request?.isForMainFrame == true) {
-                    if (!usoRespaldo) {
-                        usoRespaldo = true
-                        view?.loadUrl(urlRespaldo)
-                    } else {
-                        spinner.visibility = View.GONE
-                        panelEstado.visibility = View.VISIBLE
-                        tvMensajeCarga.text = "El portal externo de ARCOTEL está en mantenimiento temporal o fuera de línea."
-                        btnAlterno.visibility = View.VISIBLE
-                    }
-                }
-            }
-
-            override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                // Cumplimiento estricto Google Play Store: nunca ignorar errores SSL
-                handler?.cancel()
-                if (!usoRespaldo) {
-                    usoRespaldo = true
-                    view?.loadUrl(urlRespaldo)
-                } else {
-                    spinner.visibility = View.GONE
-                    panelEstado.visibility = View.VISIBLE
-                    tvMensajeCarga.text = "Por seguridad SSL, continúa la consulta directamente en el navegador Chrome."
-                    btnAlterno.visibility = View.VISIBLE
-                }
-            }
-        }
-
-        marcoCentral.addView(webView)
-        marcoCentral.addView(panelEstado)
-
-        ViewCompat.setOnApplyWindowInsetsListener(raiz) { _, insets ->
-            val barras = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            header.setPadding(dpAPx(12), barras.top + dpAPx(8), dpAPx(12), dpAPx(10))
-            raiz.setPadding(0, 0, 0, barras.bottom)
-            insets
-        }
-
-        raiz.addView(header)
-        raiz.addView(barraCarga)
-        raiz.addView(marcoCentral)
-
-        dialogoWeb.setContentView(raiz)
-        dialogoWeb.window?.apply {
-            clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            statusBarColor = colorNoche
-        }
-
-        dialogoWeb.setOnDismissListener {
-            handlerUI.removeCallbacks(vigilanciaTimeout)
-            webView.stopLoading()
-            webView.destroy()
-        }
-
-        dialogoWeb.show()
-        handlerUI.postDelayed(vigilanciaTimeout, 7500L)
-        webView.loadUrl(urlPrimaria)
-    }
-
-    // ================= MEDIDOR DE VELOCIDAD REAL MULTIHILO + AUTO-LIMPIEZA =================
-
-    private fun mostrarModalVelocimetro() {
-        val dialogo = Dialog(this)
-        dialogo.requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-        val esOscuro = modoOscuroActivo
-        val colorSuperficie = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_superficie else R.color.cnt_blanco
-        )
-        val colorCaja = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_caja else R.color.cnt_gris_caja
-        )
-        val colorBorde = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_borde else R.color.cnt_borde_tarjeta
-        )
-        val colorTexto = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_texto else R.color.cnt_texto_principal
-        )
-        val colorSubtexto = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_subtexto else R.color.cnt_texto_secundario
-        )
-        val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
-        val colorAzul = ContextCompat.getColor(this, R.color.cnt_azul_institucional)
-        val colorAzulProfundo = ContextCompat.getColor(this, R.color.cnt_azul_profundo)
-
-        val contenedorRaiz = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dpAPx(18), dpAPx(16), dpAPx(18), dpAPx(16))
-            background = crearPastilla(colorSuperficie, colorBorde, radioDp = 22)
-        }
-
-        val tvTitulo = TextView(this).apply {
-            text = "MEDIDOR DE VELOCIDAD EN VIVO • CNT EP"
-            textSize = 12.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(colorCian)
-            gravity = Gravity.CENTER
-        }
-        val tvRedActual = TextView(this).apply {
-            text = "Red evaluada: ${tvConexionActiva.text} • ${tvTecnologiaRed.text}"
-            textSize = 11f
-            setTextColor(colorSubtexto)
-            gravity = Gravity.CENTER
-            setPadding(0, dpAPx(2), 0, dpAPx(6))
-        }
-
-        val vistaVelocimetro = SpeedGaugeView(this, esOscuro).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dpAPx(190)
-            )
-        }
-
-        val filaMetricas = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            weightSum = 3f
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dpAPx(8) }
-        }
-
-        fun crearCajaMetrica(etiqueta: String): Pair<LinearLayout, TextView> {
-            val tvValor = TextView(this).apply {
-                text = "--"
-                textSize = 14f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(colorTexto)
-                gravity = Gravity.CENTER
-            }
-            val tvLbl = TextView(this).apply {
-                text = etiqueta
-                textSize = 9f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(colorCian)
-                gravity = Gravity.CENTER
-            }
-            val caja = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dpAPx(6), dpAPx(8), dpAPx(6), dpAPx(8))
-                background = crearPastilla(colorCaja, colorBorde, radioDp = 12)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = dpAPx(3)
-                    marginEnd = dpAPx(3)
-                }
-                addView(tvLbl)
-                addView(tvValor)
-            }
-            return Pair(caja, tvValor)
-        }
-
-        val (cajaPing, tvPingValor) = crearCajaMetrica("PING (ms)")
-        val (cajaBajada, tvBajadaValor) = crearCajaMetrica("BAJADA (Mbps)")
-        val (cajaSubida, tvSubidaValor) = crearCajaMetrica("SUBIDA (Mbps)")
-
-        filaMetricas.addView(cajaPing)
-        filaMetricas.addView(cajaBajada)
-        filaMetricas.addView(cajaSubida)
-
-        val tvVeredicto = TextView(this).apply {
-            text = "Preparando prueba multihilo..."
-            textSize = 11f
-            setTextColor(colorSubtexto)
-            gravity = Gravity.CENTER
-            setPadding(dpAPx(8), dpAPx(10), dpAPx(8), dpAPx(10))
-        }
-
-        val filaBotones = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            weightSum = 2f
-        }
-
-        val btnCerrar = TextView(this).apply {
-            text = "Cerrar y Limpiar"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(colorTexto)
-            gravity = Gravity.CENTER
-            setPadding(dpAPx(10), dpAPx(11), dpAPx(10), dpAPx(11))
-            background = crearPastilla(colorCaja, colorBorde, radioDp = 14)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dpAPx(5)
-            }
-        }
-
-        val btnIniciar = TextView(this).apply {
-            text = "Iniciar Test"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(dpAPx(10), dpAPx(11), dpAPx(10), dpAPx(11))
-            background = crearBotonDegradado(colorAzulProfundo, colorAzul, radioDp = 14)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dpAPx(5)
-            }
-        }
-
-        instalarEfectoResorte(btnCerrar)
-        instalarEfectoResorte(btnIniciar)
-
-        filaBotones.addView(btnCerrar)
-        filaBotones.addView(btnIniciar)
-
-        contenedorRaiz.addView(tvTitulo)
-        contenedorRaiz.addView(tvRedActual)
-        contenedorRaiz.addView(vistaVelocimetro)
-        contenedorRaiz.addView(filaMetricas)
-        contenedorRaiz.addView(tvVeredicto)
-        contenedorRaiz.addView(filaBotones)
-
-        dialogo.setContentView(contenedorRaiz)
-        dialogo.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        dialogo.window?.setDimAmount(0.68f)
-        dialogo.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-
-        val cancelado = AtomicBoolean(false)
-        val ejecutando = AtomicBoolean(false)
-
-        fun limpiarEstadoVelocimetro() {
-            cancelado.set(true)
-            ejecutando.set(false)
-            tvPingValor.text = "--"
-            tvBajadaValor.text = "--"
-            tvSubidaValor.text = "--"
-            vistaVelocimetro.reiniciar()
-            tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
-        }
-
-        fun lanzarPruebaReal() {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val hayInternet = cm.getNetworkCapabilities(cm.activeNetwork)
-                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-
-            if (!hayInternet) {
-                limpiarEstadoVelocimetro()
-                tvVeredicto.text = "Sin salida a Internet. Enciende tus datos móviles o configura el APN."
-                return
-            }
-
-            if (ejecutando.getAndSet(true)) return
-            cancelado.set(false)
-            btnIniciar.text = "Midiendo..."
-            btnIniciar.alpha = 0.65f
-            tvPingValor.text = "..."
-            tvBajadaValor.text = "--"
-            tvSubidaValor.text = "--"
-            tvVeredicto.text = "Calibrando latencia de red (Ping)..."
-            vistaVelocimetro.actualizarEstado(0f, "Midiendo Ping...", esSubida = false)
-
-            ejecutorRed.execute {
-                val pingMs = medirLatenciaRealMs(cancelado)
-                if (cancelado.get()) return@execute
-
-                handlerUI.post {
-                    tvPingValor.text = if (pingMs > 0) "$pingMs ms" else "N/D"
-                    vistaVelocimetro.actualizarEstado(0f, "Descarga (4 hilos)...", esSubida = false)
-                    tvVeredicto.text = "Midiendo velocidad real de bajada..."
-                }
-
-                val bajadaMbps = medirDescargaMultihiloMbps(cancelado) { mbpsVivo ->
-                    if (!cancelado.get()) {
-                        handlerUI.post {
-                            vistaVelocimetro.actualizarEstado(mbpsVivo, "Bajada en vivo", esSubida = false)
-                            tvBajadaValor.text = String.format(Locale.US, "%.1f", mbpsVivo)
-                        }
-                    }
-                }
-                if (cancelado.get()) return@execute
-
-                handlerUI.post {
-                    tvBajadaValor.text = String.format(Locale.US, "%.1f", bajadaMbps)
-                    vistaVelocimetro.actualizarEstado(0f, "Subida confirmada...", esSubida = true)
-                    tvVeredicto.text = "Midiendo caudal real de subida..."
-                }
-
-                val subidaMbps = medirSubidaConfirmadaMbps(cancelado) { mbpsVivo ->
-                    if (!cancelado.get()) {
-                        handlerUI.post {
-                            vistaVelocimetro.actualizarEstado(mbpsVivo, "Subida en vivo", esSubida = true)
-                            tvSubidaValor.text = String.format(Locale.US, "%.1f", mbpsVivo)
-                        }
-                    }
-                }
-                if (cancelado.get()) return@execute
-
-                handlerUI.post {
-                    ejecutando.set(false)
-                    btnIniciar.text = "Repetir Test"
-                    btnIniciar.alpha = 1f
-                    tvSubidaValor.text = String.format(Locale.US, "%.1f", subidaMbps)
-                    vistaVelocimetro.actualizarEstado(bajadaMbps, "Prueba completada", esSubida = false)
-                    // Nunca ensucia el botón de la pantalla principal
-                    tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
-
-                    tvVeredicto.text = when {
-                        bajadaMbps <= 0.05f && pingMs <= 0 -> "No se recibió tráfico de datos. Verifica cobertura o APN."
-                        bajadaMbps >= 25f -> "Conexión Excelente: Apta para streaming 4K, videollamadas y juegos."
-                        bajadaMbps >= 8f -> "Conexión Buena: Óptima para video HD, redes sociales y trabajo."
-                        bajadaMbps >= 2f -> "Conexión Moderada: Funcional para navegación web y mensajería."
-                        else -> "Velocidad Baja: Prueba 'Refrescar Red' o revisa el nivel de cobertura."
-                    }
-                }
-            }
-        }
-
-        btnIniciar.setOnClickListener { lanzarPruebaReal() }
-        btnCerrar.setOnClickListener {
-            limpiarEstadoVelocimetro()
-            dialogo.dismiss()
-        }
-        dialogo.setOnDismissListener {
-            limpiarEstadoVelocimetro()
-        }
-
-        contenedorRaiz.scaleX = 0.92f
-        contenedorRaiz.scaleY = 0.92f
-        contenedorRaiz.alpha = 0f
-        dialogo.show()
-        contenedorRaiz.animate()
-            .scaleX(1f).scaleY(1f).alpha(1f)
-            .setDuration(220L)
-            .setInterpolator(OvershootInterpolator(1.25f))
-            .start()
-
-        lanzarPruebaReal()
-    }
-
-    private fun medirLatenciaRealMs(cancelado: AtomicBoolean): Int {
-        val endpoints = listOf(
-            "https://connectivitycheck.gstatic.com/generate_204",
-            "https://www.google.com/generate_204",
-            "https://1.1.1.1/cdn-cgi/trace"
-        )
-        for (urlStr in endpoints) {
-            if (cancelado.get()) return -1
-            try {
-                // 1 pulso de calentamiento para abrir DNS + sesión TLS (Keep-Alive)
-                val warm = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 3000
-                    readTimeout = 3000
-                    setRequestProperty("Connection", "keep-alive")
-                }
-                warm.responseCode
-                warm.inputStream?.close()
-
-                // 5 mediciones puras de RTT sobre el socket ya establecido
-                val muestras = mutableListOf<Long>()
-                repeat(5) {
-                    if (cancelado.get()) return -1
-                    val t0 = SystemClock.elapsedRealtime()
-                    val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 2500
-                        readTimeout = 2500
-                        useCaches = false
-                        setRequestProperty("Connection", "keep-alive")
-                    }
-                    val code = conn.responseCode
-                    conn.inputStream?.close()
-                    val rtt = SystemClock.elapsedRealtime() - t0
-                    if (code in 200..299 && rtt > 0) {
-                        muestras.add(rtt)
-                    }
-                }
-                if (muestras.isNotEmpty()) {
-                    muestras.sort()
-                    return muestras[muestras.size / 2].toInt().coerceAtLeast(1)
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return -1
-    }
-
-    private fun medirDescargaMultihiloMbps(
-        cancelado: AtomicBoolean,
-        onProgreso: (Float) -> Unit
-    ): Float {
-        val numHilos = 4
-        val warmupMs = 550L
-        val duracionTotalMs = 5100L
-
-        val bytesTotales = AtomicLong(0L)
-        val bytesPostWarmup = AtomicLong(0L)
-        val latch = CountDownLatch(numHilos)
-        val inicioGlobal = SystemClock.elapsedRealtime()
-
-        for (hilo in 0 until numHilos) {
-            ejecutorRed.execute {
-                try {
-                    val urls = listOf(
-                        "https://speed.cloudflare.com/__down?bytes=25000000&h=$hilo&t=${System.nanoTime()}",
-                        "https://proof.ovh.net/files/10Mb.dat?h=$hilo&t=${System.nanoTime()}"
-                    )
-                    for (u in urls) {
-                        if (cancelado.get() || SystemClock.elapsedRealtime() - inicioGlobal >= duracionTotalMs) break
-                        try {
-                            val conn = (URL(u).openConnection() as HttpURLConnection).apply {
-                                connectTimeout = 4000
-                                readTimeout = 4000
-                                useCaches = false
-                                setRequestProperty("Accept-Encoding", "identity")
-                            }
-                            if (conn.responseCode in 200..299) {
-                                val buffer = ByteArray(65536)
-                                conn.inputStream.use { input ->
-                                    while (!cancelado.get()) {
-                                        val ahora = SystemClock.elapsedRealtime()
-                                        if (ahora - inicioGlobal >= duracionTotalMs) break
-                                        val n = input.read(buffer)
-                                        if (n <= 0) break
-                                        bytesTotales.addAndGet(n.toLong())
-                                        if (SystemClock.elapsedRealtime() - inicioGlobal >= warmupMs) {
-                                            bytesPostWarmup.addAndGet(n.toLong())
-                                        }
-                                    }
-                                }
-                                conn.disconnect()
-                                break
-                            } else {
-                                conn.disconnect()
-                            }
-                        } catch (_: Exception) {
-                        }
-                    }
-                } finally {
-                    latch.countDown()
-                }
-            }
-        }
-
-        var mbpsSuavizado = 0f
-        while (!cancelado.get()) {
-            val terminado = latch.await(120L, TimeUnit.MILLISECONDS)
-            val transcurrido = SystemClock.elapsedRealtime() - inicioGlobal
-            val mbpsInst = if (transcurrido <= warmupMs + 180L) {
-                (bytesTotales.get() * 8f) / (transcurrido.coerceAtLeast(1L) * 1000f)
-            } else {
-                val tUtil = (transcurrido - warmupMs).coerceAtLeast(1L)
-                (bytesPostWarmup.get() * 8f) / (tUtil * 1000f)
-            }
-            if (mbpsInst > 0f) {
-                mbpsSuavizado = if (mbpsSuavizado == 0f) mbpsInst else (mbpsSuavizado * 0.42f + mbpsInst * 0.58f)
-                onProgreso(mbpsSuavizado)
-            }
-            if (terminado || transcurrido >= duracionTotalMs + 250L) break
-        }
-
-        val duracionFinal = (SystemClock.elapsedRealtime() - inicioGlobal)
-        val postBytes = bytesPostWarmup.get()
-        return if (postBytes > 65536L && duracionFinal > warmupMs) {
-            (postBytes * 8f) / ((duracionFinal - warmupMs).coerceAtLeast(1L) * 1000f)
-        } else {
-            (bytesTotales.get() * 8f) / (duracionFinal.coerceAtLeast(1L) * 1000f)
-        }
-    }
-
-    private fun medirSubidaConfirmadaMbps(
-        cancelado: AtomicBoolean,
-        onProgreso: (Float) -> Unit
-    ): Float {
-        // Pulso inicial corto para calentar TLS antes de cronometrar bloques de subida
-        var endpointSubida = "https://speed.cloudflare.com/__up"
-        try {
-            val warm = (URL(endpointSubida).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                connectTimeout = 3500
-                readTimeout = 3500
-                setFixedLengthStreamingMode(8192)
-            }
-            warm.outputStream.use { it.write(ByteArray(8192)) }
-            val warmCode = warm.responseCode
-            warm.disconnect()
-            if (warmCode !in 200..299) {
-                endpointSubida = "https://httpbin.org/post"
-            }
-        } catch (_: Exception) {
-            endpointSubida = "https://httpbin.org/post"
-        }
-
-        val numHilos = 2
-        val duracionMs = 4200L
-        val tamanoBloque = if (endpointSubida.contains("cloudflare")) 196608 else 65536
-        val datosPrueba = ByteArray(tamanoBloque) { 0x4B.toByte() }
-        val bytesConfirmados = AtomicLong(0L)
-        val latch = CountDownLatch(numHilos)
-        val inicio = SystemClock.elapsedRealtime()
-
-        for (h in 0 until numHilos) {
-            ejecutorRed.execute {
-                try {
-                    while (!cancelado.get() && SystemClock.elapsedRealtime() - inicio < duracionMs) {
-                        try {
-                            val conn = (URL("$endpointSubida?t=${System.nanoTime()}").openConnection() as HttpURLConnection).apply {
-                                requestMethod = "POST"
-                                doOutput = true
-                                connectTimeout = 3500
-                                readTimeout = 4000
-                                useCaches = false
-                                setFixedLengthStreamingMode(tamanoBloque)
-                                setRequestProperty("Content-Type", "application/octet-stream")
-                                setRequestProperty("Connection", "keep-alive")
-                            }
-                            conn.outputStream.use { out ->
-                                var offset = 0
-                                while (offset < tamanoBloque && !cancelado.get()) {
-                                    val len = min(32768, tamanoBloque - offset)
-                                    out.write(datosPrueba, offset, len)
-                                    offset += len
-                                }
-                                out.flush()
-                            }
-                            val code = conn.responseCode
-                            conn.inputStream?.close()
-                            if (code in 200..299) {
-                                bytesConfirmados.addAndGet(tamanoBloque.toLong())
-                            }
-                        } catch (_: Exception) {
-                            break
-                        }
-                    }
-                } finally {
-                    latch.countDown()
-                }
-            }
-        }
-
-        var mbpsSuavizado = 0f
-        while (!cancelado.get()) {
-            val fin = latch.await(140L, TimeUnit.MILLISECONDS)
-            val transcurrido = (SystemClock.elapsedRealtime() - inicio).coerceAtLeast(1L)
-            val confirmados = bytesConfirmados.get()
-            if (confirmados > 0L) {
-                val mbps = (confirmados * 8f) / (transcurrido * 1000f)
-                mbpsSuavizado = if (mbpsSuavizado == 0f) mbps else (mbpsSuavizado * 0.45f + mbps * 0.55f)
-                onProgreso(mbpsSuavizado)
-            }
-            if (fin || transcurrido >= duracionMs + 400L) break
-        }
-
-        val totalMs = (SystemClock.elapsedRealtime() - inicio).coerceAtLeast(1L)
-        return (bytesConfirmados.get() * 8f) / (totalMs * 1000f)
-    }
-
-    // ================= CHATBOT ASISTENTE VIRTUAL NEVA (CERO PANTALLA NEGRA) =================
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun abrirChatbotNevaIntegrado() {
-        val resumenTecnico = construirTextoReporte()
-        copiarTextoPortapapeles("Diagnóstico CNT", resumenTecnico, mostrarToast = false)
-
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val hayRed = cm.getNetworkCapabilities(cm.activeNetwork)
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-
-        if (!hayRed) {
-            mostrarModalCorporativo(
-                insignia = "ASISTENTE VIRTUAL NEVA • CNT EP",
-                titulo = "Conexión necesaria para Chatear",
-                subtitulo = "Tu teléfono aún no tiene salida activa a Internet para conectar con el asistente en línea.",
-                icono = TipoIcono.ROBOT,
-                filasDatos = listOf(
-                    FilaDatoModal("Con Datos Móviles", "Toca primero 'Configurar APN / eSIM' o 'Refrescar Red'"),
-                    FilaDatoModal("Con Wi-Fi", "Conéctate a una red Wi-Fi para conversar con NEVA 24/7")
-                ),
-                botones = listOf(
-                    AccionModal("Configurar APN CNT", EstiloBotonModal.PRIMARIO_AZUL) { mostrarAsistenteApnCorporativo() },
-                    AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
-                )
-            )
-            return
-        }
-
-        val dialogoChat = Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar)
-        dialogoChat.requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-        val colorNoche = ContextCompat.getColor(this, R.color.cnt_azul_noche)
-        val colorAzul = ContextCompat.getColor(this, R.color.cnt_azul_institucional)
-        val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
-
-        val contenedor = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F1F5F9"))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        val barraSuperior = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(colorNoche, colorAzul))
-            setPadding(dpAPx(12), dpAPx(10), dpAPx(12), dpAPx(10))
-        }
-
-        val iconoHeader = ImageView(this).apply {
-            val bmp = bitmapRobotCache
-            if (bmp != null) {
-                setImageDrawable(BitmapDrawable(resources, bmp).apply { isFilterBitmap = true; setAntiAlias(true) })
-            } else {
-                setImageDrawable(IconoVectorialCntDrawable(TipoIcono.ROBOT, Color.WHITE))
-            }
-            layoutParams = LinearLayout.LayoutParams(dpAPx(32), dpAPx(32)).apply { marginEnd = dpAPx(9) }
-        }
-
-        val colTitulos = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        colTitulos.addView(TextView(this).apply {
-            text = "Asistente Virtual NEVA"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-        })
-        colTitulos.addView(TextView(this).apply {
-            text = "En línea 24/7 • Diagnóstico copiado para pegar"
-            textSize = 10f
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cnt_celeste_suave))
-        })
-
-        val btnExterno = TextView(this).apply {
-            text = "Navegador ↗"
-            textSize = 10.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dpAPx(9), dpAPx(5), dpAPx(9), dpAPx(5))
-            background = crearPastilla(colorAzul, colorCian, radioDp = 10)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dpAPx(8) }
-            setOnClickListener { abrirEnlaceExterno(URL_CHATBOT_NEVA) }
-        }
-
-        val btnCerrarChat = TextView(this).apply {
-            text = "✕"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dpAPx(34), dpAPx(34))
-            background = crearPastilla(
-                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_fondo),
-                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_borde),
-                radioDp = 17
-            )
-            setOnClickListener { dialogoChat.dismiss() }
-        }
-
-        barraSuperior.addView(iconoHeader)
-        barraSuperior.addView(colTitulos)
-        barraSuperior.addView(btnExterno)
-        barraSuperior.addView(btnCerrarChat)
-
-        val barraProgreso = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpAPx(3))
-        }
-
-        val marcoChat = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-
-        // WebView con viewport móvil nativo y soporte completo de sesiones SPA (sin ocultar el root)
-        val webView = WebView(this).apply {
-            isFocusable = true
-            isFocusableInTouchMode = true
-            setBackgroundColor(Color.parseColor("#F1F5F9"))
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                javaScriptCanOpenWindowsAutomatically = true
-                loadsImagesAutomatically = true
-                useWideViewPort = false
-                loadWithOverviewMode = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                userAgentString = userAgentString.replace("; wv", "")
-            }
-        }
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-
-        val panelCargaChat = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#F1F5F9"))
-            setPadding(dpAPx(28), dpAPx(28), dpAPx(28), dpAPx(28))
-        }
-        val spinnerChat = ProgressBar(this)
-        val tvEstadoChat = TextView(this).apply {
-            text = "Iniciando conversación con NEVA..."
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0F172A"))
-            gravity = Gravity.CENTER
-            setPadding(0, dpAPx(12), 0, dpAPx(8))
-        }
-        val btnAbrirChromeChat = TextView(this).apply {
-            text = "Continuar Chat en Chrome"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            visibility = View.GONE
-            setPadding(dpAPx(16), dpAPx(10), dpAPx(16), dpAPx(10))
-            background = crearBotonDegradado(colorNoche, colorCian, radioDp = 13)
-            setOnClickListener {
-                dialogoChat.dismiss()
-                abrirEnlaceExterno(URL_CHATBOT_NEVA)
-            }
-        }
-        panelCargaChat.addView(spinnerChat)
-        panelCargaChat.addView(tvEstadoChat)
-        panelCargaChat.addView(btnAbrirChromeChat)
-
-        // Script seguro: jamás oculta divs padres; solo abre la burbuja si aún está contraída
-        val scriptAperturaSegura = """
-            (function() {
-              try {
-                var cajaTexto = document.querySelector('input[placeholder*="consulta"], textarea[placeholder*="consulta"], input[type="text"]');
-                if (!cajaTexto) {
-                  var disparador = document.querySelector('.cipher-robot-img, img[alt*="Robot"], img[src*="robot"]');
-                  if (disparador) {
-                    disparador.click();
-                    if (disparador.parentElement) disparador.parentElement.click();
-                  }
-                }
-              } catch(e) {}
-            })();
-        """.trimIndent()
-
-        var chatListo = false
-        val timeoutChat = Runnable {
-            if (!chatListo) {
-                panelCargaChat.visibility = View.GONE
-            }
-        }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                barraProgreso.progress = newProgress
-                if (newProgress >= 80 && !chatListo) {
-                    chatListo = true
-                    panelCargaChat.animate().alpha(0f).setDuration(200L).withEndAction {
-                        panelCargaChat.visibility = View.GONE
-                    }.start()
-                }
-                barraProgreso.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
-            }
-        }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val destino = request?.url ?: return false
-                val esquema = destino.scheme.orEmpty().lowercase()
-                if (esquema != "http" && esquema != "https") {
-                    abrirEnlaceExterno(destino.toString())
-                    return true
-                }
-                val host = destino.host.orEmpty().lowercase()
-                if (!host.contains("cnt.gob.ec") && !host.contains("cnt.com.ec")) {
-                    abrirEnlaceExterno(destino.toString())
-                    return true
-                }
-                return false
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                chatListo = true
-                panelCargaChat.visibility = View.GONE
-                view?.evaluateJavascript(scriptAperturaSegura, null)
-                handlerUI.postDelayed({ view?.evaluateJavascript(scriptAperturaSegura, null) }, 800L)
-            }
-
-            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                if (request?.isForMainFrame == true) {
-                    spinnerChat.visibility = View.GONE
-                    panelCargaChat.alpha = 1f
-                    panelCargaChat.visibility = View.VISIBLE
-                    tvEstadoChat.text = "Tu red restringió el visor interno.\nPuedes abrir el Asistente NEVA directamente en Chrome."
-                    btnAbrirChromeChat.visibility = View.VISIBLE
-                }
-            }
-
-            override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                // Cumplimiento Play Store: cancelar en WebView y ofrecer Chrome seguro
-                handler?.cancel()
-                spinnerChat.visibility = View.GONE
-                panelCargaChat.alpha = 1f
-                panelCargaChat.visibility = View.VISIBLE
-                tvEstadoChat.text = "Para validar el certificado institucional en este equipo, continúa el chat en Chrome."
-                btnAbrirChromeChat.visibility = View.VISIBLE
-            }
-        }
-
-        marcoChat.addView(webView)
-        marcoChat.addView(panelCargaChat)
-
-        ViewCompat.setOnApplyWindowInsetsListener(contenedor) { _, insets ->
-            val barras = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            barraSuperior.setPadding(dpAPx(12), barras.top + dpAPx(8), dpAPx(12), dpAPx(10))
-            contenedor.setPadding(0, 0, 0, barras.bottom)
-            insets
-        }
-
-        contenedor.addView(barraSuperior)
-        contenedor.addView(barraProgreso)
-        contenedor.addView(marcoChat)
-
-        dialogoChat.setContentView(contenedor)
-        dialogoChat.window?.apply {
-            clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            statusBarColor = colorNoche
-        }
-
-        dialogoChat.setOnDismissListener {
-            handlerUI.removeCallbacks(timeoutChat)
-            webView.stopLoading()
-            webView.destroy()
-        }
-
-        dialogoChat.show()
-        handlerUI.postDelayed(timeoutChat, 5000L)
-        webView.requestFocus(View.FOCUS_DOWN)
-        webView.loadUrl(URL_CHATBOT_NEVA)
-    }
-
-    // ================= UTILIDADES Y POLÍTICA DE PRIVACIDAD =================
-
-    private fun actualizarCajaAlerta(mensaje: String, etiqueta: String, esAlertaRojoPastel: Boolean) {
-        val colorFondo = ContextCompat.getColor(
-            this, if (esAlertaRojoPastel) R.color.cnt_rojo_pastel else R.color.cnt_verde_suave
-        )
-        val colorBorde = ContextCompat.getColor(
-            this, if (esAlertaRojoPastel) R.color.cnt_rojo_borde else R.color.cnt_verde_borde
-        )
-        val colorTexto = ContextCompat.getColor(
-            this, if (esAlertaRojoPastel) R.color.cnt_rojo_texto else R.color.cnt_verde_texto
-        )
-        val colorPulso = ContextCompat.getColor(
-            this, if (esAlertaRojoPastel) R.color.cnt_rojo_pulso else R.color.cnt_verde_whatsapp
-        )
-
-        cvCajaEstadoApn.setCardBackgroundColor(colorFondo)
-        cvCajaEstadoApn.strokeColor = colorBorde
-        tvDiagnosticoApn.setTextColor(colorTexto)
-        tvDiagnosticoApn.text = mensaje
-        viewPulsoAlerta.background = crearCirculo(colorPulso)
-
-        tvBadgeEstadoGlobal.text = etiqueta
-        tvBadgeEstadoGlobal.setTextColor(colorTexto)
-        tvBadgeEstadoGlobal.background = crearPastilla(colorFondo, colorBorde, radioDp = 10)
-    }
-
-    private fun obtenerTecnologiaRed(tm: TelephonyManager): String {
-        if (ContextCompat.checkSelfPermission(
-                this, Manifest.permission.READ_PHONE_STATE
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return "Requiere permiso"
-        }
-        return try {
-            when (tm.dataNetworkType) {
-                TelephonyManager.NETWORK_TYPE_NR -> "5G"
-                TelephonyManager.NETWORK_TYPE_LTE -> "4G LTE"
-                TelephonyManager.NETWORK_TYPE_HSPAP,
-                TelephonyManager.NETWORK_TYPE_HSPA,
-                TelephonyManager.NETWORK_TYPE_HSDPA,
-                TelephonyManager.NETWORK_TYPE_HSUPA,
-                TelephonyManager.NETWORK_TYPE_UMTS -> "3G"
-                TelephonyManager.NETWORK_TYPE_EDGE,
-                TelephonyManager.NETWORK_TYPE_GPRS,
-                TelephonyManager.NETWORK_TYPE_GSM -> "2G"
-                else -> "Sin red de datos"
-            }
-        } catch (_: SecurityException) {
-            "Permiso requerido"
-        }
-    }
-
-    private fun obtenerEstadoDatosMoviles(tm: TelephonyManager, celularActivo: Boolean): Boolean {
-        if (celularActivo) return true
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                ContextCompat.checkSelfPermission(
-                    this, Manifest.permission.READ_PHONE_STATE
-                ) == PackageManager.PERMISSION_GRANTED
-            ) {
-                tm.isDataEnabled
-            } else {
-                Settings.Global.getInt(contentResolver, "mobile_data", 0) == 1
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun obtenerCalidadSenal(tm: TelephonyManager): String {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                when (tm.signalStrength?.level ?: -1) {
-                    4 -> "Excelente (4/4)"
-                    3 -> "Buena (3/4)"
-                    2 -> "Moderada (2/4)"
-                    1 -> "Baja (1/4)"
-                    0 -> "Sin señal (0/4)"
-                    else -> "No disponible"
-                }
-            } else {
-                "Estándar"
-            }
-        } catch (_: SecurityException) {
-            "No disponible"
-        }
-    }
-
-    private fun copiarTextoPortapapeles(etiqueta: String, texto: String, mostrarToast: Boolean) {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText(etiqueta, texto))
-        if (mostrarToast) {
-            Toast.makeText(this, "Copiado: $texto", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun abrirAjustesSeguros(accionPrincipal: String, accionRespaldo: String) {
-        try {
-            startActivity(Intent(accionPrincipal))
-        } catch (_: Exception) {
-            try {
-                startActivity(Intent(accionRespaldo))
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-            }
-        }
-    }
-
-    private fun abrirEnlaceExterno(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: Exception) {
-            Toast.makeText(this, "No se pudo abrir el navegador", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun construirTextoReporte(): String {
-        return """
-            DIAGNÓSTICO EXPRESS CNT EP
-            • Equipo: ${tvModeloDispositivo.text}
-            • Bandejas / Operador: ${tvOperador.text}
-            • Estado SIM/eSIM: ${tvEstadoSim.text}
-            • Tecnología: ${tvTecnologiaRed.text}
-            • Datos Móviles: ${tvDatosMoviles.text} (${tvSubDatos.text})
-            • Señal: ${tvCalidadSenal.text}
-            • Conexión Activa: ${tvConexionActiva.text}
-            • Diagnóstico APN: ${tvDiagnosticoApn.text}
-        """.trimIndent()
-    }
-
-    private fun mostrarDialogoPrivacidad() {
-        mostrarModalCorporativo(
-            insignia = "TRANSPARENCIA Y SEGURIDAD • CNT EP",
-            titulo = "Política de Privacidad",
-            subtitulo = "Aplicación diseñada bajo cumplimiento estricto de políticas de Google Play Store:",
-            icono = TipoIcono.ESCUDO,
-            filasDatos = listOf(
-                FilaDatoModal("Procesamiento 100% Local", "La lectura de SIM, eSIM y red se procesa únicamente en tu teléfono.", esExito = true),
-                FilaDatoModal("Cero Datos Invasivos", "No recopila ubicación GPS, contactos, llamadas ni extrae el IMEI sin tu acción."),
-                FilaDatoModal("Conexiones Bajo Demanda", "El medidor de velocidad y el Asistente NEVA solo se activan cuando tú los abres.")
-            ),
-            botones = listOf(
-                AccionModal("Visitar Portal Oficial CNT EP", EstiloBotonModal.SECUNDARIO_BORDE) {
-                    abrirEnlaceExterno(URL_POLITICA_PRIVACIDAD)
-                },
-                AccionModal("Entendido", EstiloBotonModal.PRIMARIO_AZUL)
-            )
-        )
-    }
-
-    // ================= VELOCÍMETRO VECTORIAL EN CANVAS =================
-
-    private inner class SpeedGaugeView(context: Context, private val modoOscuro: Boolean) : View(context) {
-        private var mbpsActual = 0f
-        private var mbpsAnimado = 0f
-        private var etiquetaFase = "Listo para medir"
-        private var modoSubida = false
-        private var animadorAguja: ValueAnimator? = null
-
-        private val rectArco = RectF()
-        private val paintPista = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-        }
-        private val paintProgreso = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-        }
-        private val paintAguja = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-        }
-        private val paintCentro = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val paintNumero = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        private val paintSub = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-        private val paintEscala = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.DEFAULT_BOLD
-        }
-
-        fun reiniciar() {
-            animadorAguja?.cancel()
-            mbpsActual = 0f
-            mbpsAnimado = 0f
-            etiquetaFase = "Listo para medir"
-            modoSubida = false
-            invalidate()
-        }
-
-        fun actualizarEstado(mbps: Float, fase: String, esSubida: Boolean) {
-            mbpsActual = mbps.coerceAtLeast(0f)
-            etiquetaFase = fase
-            modoSubida = esSubida
-
-            animadorAguja?.cancel()
-            animadorAguja = ValueAnimator.ofFloat(mbpsAnimado, mbpsActual).apply {
-                duration = 160L
-                interpolator = DecelerateInterpolator()
-                addUpdateListener {
-                    mbpsAnimado = it.animatedValue as Float
-                    invalidate()
-                }
-                start()
-            }
-        }
-
-        private fun mbpsAProporcion(v: Float): Float {
-            return when {
-                v <= 0f -> 0f
-                v <= 10f -> (v / 10f) * 0.30f
-                v <= 50f -> 0.30f + ((v - 10f) / 40f) * 0.40f
-                v <= 150f -> 0.70f + ((v - 50f) / 100f) * 0.30f
-                else -> 1f
-            }.coerceIn(0f, 1f)
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val w = width.toFloat()
-            val h = height.toFloat()
-            if (w <= 0f || h <= 0f) return
-
-            val grosor = dpAPx(13).toFloat()
-            val cx = w / 2f
-            val cy = h * 0.60f
-            val radio = min(w * 0.38f, h * 0.46f)
-
-            rectArco.set(cx - radio, cy - radio, cx + radio, cy + radio)
-
-            paintPista.strokeWidth = grosor
-            paintPista.color = if (modoOscuro) Color.parseColor("#223554") else Color.parseColor("#CBD5E1")
-            canvas.drawArc(rectArco, 150f, 240f, false, paintPista)
-
-            val cInicio = if (modoSubida) Color.parseColor("#16A34A") else Color.parseColor("#00549F")
-            val cFin = if (modoSubida) Color.parseColor("#4ADE80") else Color.parseColor("#38BDF8")
-            paintProgreso.strokeWidth = grosor
-            paintProgreso.shader = LinearGradient(
-                rectArco.left, cy, rectArco.right, cy,
-                cInicio, cFin, Shader.TileMode.CLAMP
-            )
-
-            val prop = mbpsAProporcion(mbpsAnimado)
-            val barrido = 240f * prop
-            if (barrido > 0.5f) {
-                canvas.drawArc(rectArco, 150f, barrido, false, paintProgreso)
-            }
-
-            paintEscala.textSize = dpAPx(9).toFloat()
-            paintEscala.color = if (modoOscuro) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
-            val marcas = listOf(0f to "0", 0.30f to "10", 0.70f to "50", 1.0f to "150+")
-            for ((p, textoMarca) in marcas) {
-                val angRad = Math.toRadians((150.0 + 240.0 * p))
-                val rx = cx + (radio + dpAPx(16)) * cos(angRad).toFloat()
-                val ry = cy + (radio + dpAPx(16)) * sin(angRad).toFloat() + dpAPx(3)
-                canvas.drawText(textoMarca, rx, ry, paintEscala)
-            }
-
-            val angAguja = Math.toRadians((150.0 + barrido))
-            val longitudAguja = radio - dpAPx(14)
-            val ax = cx + longitudAguja * cos(angAguja).toFloat()
-            val ay = cy + longitudAguja * sin(angAguja).toFloat()
-
-            paintAguja.strokeWidth = dpAPx(3).toFloat()
-            paintAguja.color = cFin
-            canvas.drawLine(cx, cy, ax, ay, paintAguja)
-
-            paintCentro.color = cFin
-            canvas.drawCircle(cx, cy, dpAPx(6).toFloat(), paintCentro)
-
-            paintNumero.textSize = dpAPx(23).toFloat()
-            paintNumero.color = if (modoOscuro) Color.WHITE else Color.parseColor("#0F172A")
-            canvas.drawText(String.format(Locale.US, "%.1f Mbps", mbpsAnimado), cx, cy + radio * 0.52f, paintNumero)
-
-            paintSub.textSize = dpAPx(11).toFloat()
-            paintSub.color = cFin
-            canvas.drawText(etiquetaFase, cx, cy + radio * 0.76f, paintSub)
-        }
-    }
-
-    // ================= DRAWABLE VECTORIAL EN RESOLUCIÓN INFINITA NATIVA =================
-
-    private inner class IconoVectorialCntDrawable(
-        private val tipo: TipoIcono,
-        private val colorBase: Int
-    ) : Drawable() {
-
-        private val trazo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = colorBase
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        private val relleno = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = colorBase
-            style = Paint.Style.FILL
-        }
-
-        override fun getIntrinsicWidth(): Int = dpAPx(96)
-        override fun getIntrinsicHeight(): Int = dpAPx(96)
-
-        override fun draw(canvas: Canvas) {
-            val b = bounds
-            if (b.isEmpty) return
-            val lado = min(b.width(), b.height()).toFloat()
-            val ox = b.left + (b.width() - lado) / 2f
-            val oy = b.top + (b.height() - lado) / 2f
-            val s = lado / 24f
-
-            trazo.strokeWidth = 2.0f * s
-
-            canvas.save()
-            canvas.translate(ox, oy)
-
-            when (tipo) {
-                TipoIcono.SOL -> {
-                    canvas.drawCircle(12f * s, 12f * s, 4.2f * s, trazo)
-                    for (i in 0 until 8) {
-                        val rad = Math.toRadians((i * 45).toDouble())
-                        canvas.drawLine(
-                            (12.0 + 7.0 * cos(rad)).toFloat() * s,
-                            (12.0 + 7.0 * sin(rad)).toFloat() * s,
-                            (12.0 + 9.6 * cos(rad)).toFloat() * s,
-                            (12.0 + 9.6 * sin(rad)).toFloat() * s,
-                            trazo
-                        )
-                    }
-                }
-                TipoIcono.LUNA -> {
-                    val exterior = Path().apply { addCircle(12f * s, 12f * s, 7.2f * s, Path.Direction.CW) }
-                    val recorte = Path().apply { addCircle(15.6f * s, 9.2f * s, 6.2f * s, Path.Direction.CW) }
-                    exterior.op(recorte, Path.Op.DIFFERENCE)
-                    canvas.drawPath(exterior, relleno)
-                }
-                TipoIcono.SYNC -> {
-                    val caja = RectF(5f * s, 5f * s, 19f * s, 19f * s)
-                    canvas.drawArc(caja, 200f, 135f, false, trazo)
-                    canvas.drawArc(caja, 20f, 135f, false, trazo)
-                    val f1 = Path().apply {
-                        moveTo(18.6f * s, 5.4f * s); lineTo(18.6f * s, 9.4f * s); lineTo(14.6f * s, 9.4f * s)
-                    }
-                    val f2 = Path().apply {
-                        moveTo(5.4f * s, 18.6f * s); lineTo(5.4f * s, 14.6f * s); lineTo(9.4f * s, 14.6f * s)
-                    }
-                    canvas.drawPath(f1, trazo)
-                    canvas.drawPath(f2, trazo)
-                }
-                TipoIcono.APN -> {
-                    canvas.drawLine(4f * s, 7f * s, 6.8f * s, 7f * s, trazo)
-                    canvas.drawCircle(9f * s, 7f * s, 2.1f * s, trazo)
-                    canvas.drawLine(11.2f * s, 7f * s, 20f * s, 7f * s, trazo)
-
-                    canvas.drawLine(4f * s, 12f * s, 12.8f * s, 12f * s, trazo)
-                    canvas.drawCircle(15f * s, 12f * s, 2.1f * s, trazo)
-                    canvas.drawLine(17.2f * s, 12f * s, 20f * s, 12f * s, trazo)
-
-                    canvas.drawLine(4f * s, 17f * s, 7.8f * s, 17f * s, trazo)
-                    canvas.drawCircle(10f * s, 17f * s, 2.1f * s, trazo)
-                    canvas.drawLine(12.2f * s, 17f * s, 20f * s, 17f * s, trazo)
-                }
-                TipoIcono.RED -> {
-                    canvas.drawCircle(12f * s, 12.5f * s, 1.9f * s, relleno)
-                    canvas.drawLine(12f * s, 14.5f * s, 9.5f * s, 20f * s, trazo)
-                    canvas.drawLine(12f * s, 14.5f * s, 14.5f * s, 20f * s, trazo)
-
-                    val arco1 = RectF(7f * s, 7.5f * s, 17f * s, 17.5f * s)
-                    canvas.drawArc(arco1, 140f, 80f, false, trazo)
-                    canvas.drawArc(arco1, -40f, 80f, false, trazo)
-
-                    val arco2 = RectF(3.5f * s, 4f * s, 20.5f * s, 21f * s)
-                    canvas.drawArc(arco2, 140f, 80f, false, trazo)
-                    canvas.drawArc(arco2, -40f, 80f, false, trazo)
-                }
-                TipoIcono.ROBOT -> {
-                    canvas.drawLine(12f * s, 3.2f * s, 12f * s, 6.2f * s, trazo)
-                    canvas.drawCircle(12f * s, 2.6f * s, 1.4f * s, relleno)
-                    val cabeza = RectF(4.8f * s, 6.5f * s, 19.2f * s, 19.5f * s)
-                    canvas.drawRoundRect(cabeza, 4.2f * s, 4.2f * s, trazo)
-                    canvas.drawLine(3.0f * s, 11.5f * s, 4.6f * s, 11.5f * s, trazo)
-                    canvas.drawLine(19.4f * s, 11.5f * s, 21.0f * s, 11.5f * s, trazo)
-                    canvas.drawCircle(9.3f * s, 12.0f * s, 1.5f * s, relleno)
-                    canvas.drawCircle(14.7f * s, 12.0f * s, 1.5f * s, relleno)
-                    val sonrisa = RectF(9.0f * s, 13.2f * s, 15.0f * s, 16.8f * s)
-                    canvas.drawArc(sonrisa, 20f, 140f, false, trazo)
-                }
-                TipoIcono.TELEFONO -> {
-                    val cuerpo = RectF(7f * s, 2.8f * s, 17f * s, 21.2f * s)
-                    canvas.drawRoundRect(cuerpo, 2.2f * s, 2.2f * s, trazo)
-                    canvas.drawLine(10.5f * s, 5.5f * s, 13.5f * s, 5.5f * s, trazo)
-                    canvas.drawCircle(12f * s, 18.2f * s, 1.0f * s, relleno)
-                }
-                TipoIcono.VELOCIMETRO -> {
-                    val arco = RectF(3.5f * s, 4.5f * s, 20.5f * s, 21.5f * s)
-                    canvas.drawArc(arco, 150f, 240f, false, trazo)
-                    canvas.drawCircle(12f * s, 13.5f * s, 1.8f * s, relleno)
-                    canvas.drawLine(12f * s, 13.5f * s, 16.8f * s, 8.8f * s, trazo)
-                }
-                TipoIcono.ESCUDO -> {
-                    val escudo = Path().apply {
-                        moveTo(12f * s, 3f * s)
-                        lineTo(19f * s, 6f * s)
-                        lineTo(19f * s, 11.8f * s)
-                        quadTo(19f * s, 17.8f * s, 12f * s, 21f * s)
-                        quadTo(5f * s, 17.8f * s, 5f * s, 11.8f * s)
-                        lineTo(5f * s, 6f * s)
-                        close()
-                    }
-                    canvas.drawPath(escudo, trazo)
-                    val visto = Path().apply {
-                        moveTo(8.8f * s, 12.2f * s)
-                        lineTo(11.1f * s, 14.5f * s)
-                        lineTo(15.5f * s, 9.8f * s)
-                    }
-                    canvas.drawPath(visto, trazo)
-                }
-                TipoIcono.SIM -> {
-                    val sim = Path().apply {
-                        moveTo(6f * s, 3f * s)
-                        lineTo(14.5f * s, 3f * s)
-                        lineTo(18f * s, 6.5f * s)
-                        lineTo(18f * s, 21f * s)
-                        lineTo(6f * s, 21f * s)
-                        close()
-                    }
-                    canvas.drawPath(sim, trazo)
-                    canvas.drawRoundRect(RectF(9f * s, 11f * s, 15f * s, 17f * s), 1.2f * s, 1.2f * s, trazo)
-                }
-                TipoIcono.CHECK -> {
-                    canvas.drawCircle(12f * s, 12f * s, 8.8f * s, trazo)
-                    val chk = Path().apply {
-                        moveTo(8.2f * s, 12.3f * s)
-                        lineTo(10.9f * s, 15.0f * s)
-                        lineTo(16.0f * s, 9.5f * s)
-                    }
-                    canvas.drawPath(chk, trazo)
-                }
-                TipoIcono.ALERTA -> {
-                    canvas.drawCircle(12f * s, 12f * s, 8.8f * s, trazo)
-                    canvas.drawLine(12f * s, 8f * s, 12f * s, 13f * s, trazo)
-                    canvas.drawCircle(12f * s, 16.3f * s, 1.1f * s, relleno)
-                }
-            }
-            canvas.restore()
-        }
-
-        override fun setAlpha(alpha: Int) {
-            trazo.alpha = alpha
-            relleno.alpha = alpha
-            invalidateSelf()
-        }
-
-        override fun setColorFilter(colorFilter: ColorFilter?) {
-            trazo.colorFilter = colorFilter
-            relleno.colorFilter = colorFilter
-            invalidateSelf()
-        }
-
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-    }
-}
+    private fun leerBandejasSimActivas(tmDefault: TelephonyManager): List<Info
