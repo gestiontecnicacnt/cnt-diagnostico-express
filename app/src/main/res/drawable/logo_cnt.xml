@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+
+    <!-- Fondo institucional degradado CNT EP -->
+    <path android:pathData="M0,0 H200 V200 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="200"
+                android:endY="200"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item
+                    android:color="#FF003B73"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF00549F"
+                    android:offset="0.52" />
+                <item
+                    android:color="#FF009FE3"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Brillo sutil superior para profundidad corporativa -->
+    <path
+        android:fillColor="#16FFFFFF"
+        android:pathData="M0,0 H200 V72 C145,98 62,104 0,84 Z" />
+
+    <!-- Letra C estilizada -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M81,82 C74,70 55,70 47,86 C39,102 41,124 55,133 C66,139 77,135 82,127"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="12.5" />
+
+    <!-- Letra n estilizada -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M101,94 L96,135 M99,106 C104,93 122,92 125,105 C126,111 124,123 122,135"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="12" />
+
+    <!-- Letra t estilizada -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M149,78 L143,122 C142,131 147,136 156,135 C159,134.5 161,133.5 163,132"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="12" />
+
+    <!-- Travesaño de la t -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M137,95 L160,95"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="11" />
+
+    <!-- Esfera menor de conectividad CNT -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M158,74 m-4.2,0 a4.2,4.2 0 1,0 8.4,0 a4.2,4.2 0 1,0 -8.4,0" />
+
+    <!-- Esfera mayor de conectividad CNT -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M169,63 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0" />
+
+</vector>
