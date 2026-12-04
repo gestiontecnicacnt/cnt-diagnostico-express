@@ -237,10 +237,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvEstadoSim: TextView
     private lateinit var tvSubSim: TextView
     private lateinit var tvTecnologiaRed: TextView
+    private lateinit var tvSubTecnologia: TextView
     private lateinit var tvDatosMoviles: TextView
     private lateinit var tvSubDatos: TextView
     private lateinit var tvCalidadSenal: TextView
+    private lateinit var tvSubSenal: TextView
     private lateinit var tvConexionActiva: TextView
+    private lateinit var tvSubConexion: TextView
 
     private lateinit var cardBtnActualizar: MaterialCardView
     private lateinit var cardBtnAbrirApn: MaterialCardView
@@ -422,10 +425,13 @@ class MainActivity : AppCompatActivity() {
         tvEstadoSim = findViewById(R.id.tvEstadoSim)
         tvSubSim = findViewById(R.id.tvSubSim)
         tvTecnologiaRed = findViewById(R.id.tvTecnologiaRed)
+        tvSubTecnologia = findViewById(R.id.tvSubTecnologia)
         tvDatosMoviles = findViewById(R.id.tvDatosMoviles)
         tvSubDatos = findViewById(R.id.tvSubDatos)
         tvCalidadSenal = findViewById(R.id.tvCalidadSenal)
+        tvSubSenal = findViewById(R.id.tvSubSenal)
         tvConexionActiva = findViewById(R.id.tvConexionActiva)
+        tvSubConexion = findViewById(R.id.tvSubConexion)
 
         cardBtnActualizar = findViewById(R.id.cardBtnActualizar)
         cardBtnAbrirApn = findViewById(R.id.cardBtnAbrirApn)
@@ -452,10 +458,10 @@ class MainActivity : AppCompatActivity() {
         textosSecundariosResultados = listOf(
             tvSubOperador,
             tvSubSim,
-            findViewById(R.id.tvSubTecnologia),
+            tvSubTecnologia,
             tvSubDatos,
-            findViewById(R.id.tvSubSenal),
-            findViewById(R.id.tvSubConexion)
+            tvSubSenal,
+            tvSubConexion
         )
     }
 
@@ -669,7 +675,8 @@ class MainActivity : AppCompatActivity() {
     private fun configurarAccionesYResortes() {
         listOf(
             cardToggleTema, cardBtnVelocidad, cardBtnHomologacion,
-            cardItemOperador, cardItemSim,
+            cardItemOperador, cardItemSim, cardItemTecnologia,
+            cardItemDatos, cardItemSenal, cardItemConexion,
             cardBtnActualizar, cardBtnAbrirApn, cardBtnRefrescarRed, cardBtnChatea
         ).forEach { instalarEfectoResorte(it) }
 
@@ -694,6 +701,7 @@ class MainActivity : AppCompatActivity() {
             mostrarModalHomologacionArcotel()
         }
 
+        // Las 6 tarjetas del Panel 2 ahora son completamente interactivas
         cardItemOperador.setOnClickListener { vista ->
             vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             mostrarDetalleBandejasSim()
@@ -702,6 +710,30 @@ class MainActivity : AppCompatActivity() {
         cardItemSim.setOnClickListener { vista ->
             vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             mostrarDetalleBandejasSim()
+        }
+
+        cardItemTecnologia.setOnClickListener { vista ->
+            vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            Toast.makeText(this, "Selecciona el modo de red preferido (5G / 4G / 3G)", Toast.LENGTH_SHORT).show()
+            abrirAjustesSeguros(
+                Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+                Settings.ACTION_DATA_ROAMING_SETTINGS
+            )
+        }
+
+        cardItemDatos.setOnClickListener { vista ->
+            vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            abrirAjustesDatosMoviles()
+        }
+
+        cardItemSenal.setOnClickListener { vista ->
+            vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            mostrarDetalleCalidadSenal()
+        }
+
+        cardItemConexion.setOnClickListener { vista ->
+            vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            abrirPanelFlotanteInternet()
         }
 
         cardBtnActualizar.setOnClickListener { vista ->
@@ -732,6 +764,33 @@ class MainActivity : AppCompatActivity() {
 
         tvPoliticaPrivacidad.setOnClickListener {
             mostrarDialogoPrivacidad()
+        }
+    }
+
+    private fun abrirPanelFlotanteInternet() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                Toast.makeText(
+                    this,
+                    "Desactiva el interruptor Wi-Fi en el panel inferior",
+                    Toast.LENGTH_SHORT
+                ).show()
+                startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+                return
+            } catch (_: Exception) {
+            }
+        }
+        abrirAjustesSeguros(
+            Settings.ACTION_WIFI_SETTINGS,
+            Settings.ACTION_WIRELESS_SETTINGS
+        )
+    }
+
+    private fun abrirAjustesDatosMoviles() {
+        try {
+            startActivity(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS))
+        } catch (_: Exception) {
+            abrirPanelFlotanteInternet()
         }
     }
 
@@ -1385,6 +1444,7 @@ class MainActivity : AppCompatActivity() {
 
         val tecnologia = obtenerTecnologiaRed(tmParaLectura)
         tvTecnologiaRed.text = tecnologia
+        tvSubTecnologia.text = "5G / 4G LTE • Toca cambiar"
 
         val redActiva = connectivityManager.activeNetwork
         val capacidades = connectivityManager.getNetworkCapabilities(redActiva)
@@ -1396,20 +1456,26 @@ class MainActivity : AppCompatActivity() {
         val datosActivos = obtenerEstadoDatosMoviles(tmParaLectura, celularActivo)
         tvDatosMoviles.text = if (datosActivos) "Activados" else "Desactivados"
         tvSubDatos.text = when {
-            !datosActivos -> "Interruptor apagado"
-            datosEnOtraOperadora && chipDatos != null -> "Usando ${acortarOperadora(chipDatos.operadora)}"
-            chipDatos != null && chipDatos.esEsim -> "Activos en eSIM CNT"
-            chipDatos != null -> "Activos en Bandeja ${chipDatos.numeroBandeja}"
-            else -> "Estado del interruptor"
+            !datosActivos -> "Apagados • Toca activar"
+            datosEnOtraOperadora && chipDatos != null -> "En ${acortarOperadora(chipDatos.operadora)} • Toca cambiar"
+            chipDatos != null && chipDatos.esEsim -> "eSIM CNT • Toca ajustar"
+            chipDatos != null -> "Bandeja ${chipDatos.numeroBandeja} • Toca ajustar"
+            else -> "Interruptor • Toca ajustar"
         }
 
         val senal = obtenerCalidadSenal(tmParaLectura)
         tvCalidadSenal.text = senal
+        tvSubSenal.text = "Cobertura • Toca ver detalle"
 
         tvConexionActiva.text = when {
             wifiActivo -> "Wi-Fi"
             celularActivo -> "Datos Móviles"
             else -> "Sin conexión"
+        }
+        tvSubConexion.text = when {
+            wifiActivo -> "Toca para apagar Wi-Fi"
+            celularActivo -> "Red móvil • Toca panel"
+            else -> "Sin red • Toca activar"
         }
 
         val bordeNormal = ContextCompat.getColor(
@@ -1445,12 +1511,12 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             !datosActivos -> actualizarCajaAlerta(
-                mensaje = "Datos Móviles apagados: Enciéndelos en tu teléfono para validar salida en red CNT.",
+                mensaje = "Datos Móviles apagados: Toca 'Datos Móviles' o enciéndelos para validar salida en red CNT.",
                 etiqueta = "DATOS APAGADOS",
                 esAlertaRojoPastel = true
             )
             wifiActivo -> actualizarCajaAlerta(
-                mensaje = "Prueba pendiente: Apaga el Wi-Fi y toca 'Actualizar' para comprobar el APN $APN_CNT.",
+                mensaje = "Prueba pendiente: Toca 'Conexión Activa' para apagar el Wi-Fi y validar el APN $APN_CNT.",
                 etiqueta = "APAGAR WI-FI",
                 esAlertaRojoPastel = true
             )
@@ -1492,7 +1558,79 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ================= MODALES CORPORATIVOS DE BANDEJAS, APN Y RED =================
+    // ================= MODALES CORPORATIVOS DE SEÑAL, BANDEJAS, APN Y RED =================
+
+    private fun mostrarDetalleCalidadSenal() {
+        val tmBase = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+        val chipDatos = listaBandejasDetectadas.firstOrNull { it.tieneDatosAsignados }
+            ?: listaBandejasDetectadas.firstOrNull()
+        val tmLectura = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && chipDatos != null) {
+            tmBase.createForSubscriptionId(chipDatos.subId)
+        } else {
+            tmBase
+        }
+
+        val nivelTexto = tvCalidadSenal.text.toString()
+        var nivelNum = -1
+        var detalleDbm = ""
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val ss = tmLectura.signalStrength
+                nivelNum = ss?.level ?: -1
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ss != null) {
+                    val celda = ss.cellSignalStrengths.firstOrNull()
+                    if (celda != null && celda.dbm in -145..-30) {
+                        detalleDbm = "${celda.dbm} dBm (ASU ${celda.asuLevel})"
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        val esBuena = nivelNum >= 3
+        val esBaja = nivelNum in 0..1 || nivelTexto.startsWith("Sin")
+
+        val filas = mutableListOf<FilaDatoModal>()
+        filas.add(
+            FilaDatoModal(
+                etiqueta = "Intensidad de Cobertura",
+                valor = if (detalleDbm.isNotEmpty()) "$nivelTexto • $detalleDbm" else nivelTexto,
+                esExito = esBuena,
+                esAlerta = esBaja
+            )
+        )
+        filas.add(
+            FilaDatoModal(
+                etiqueta = "Red y Tecnología Activa",
+                valor = "${tvOperador.text} • ${tvTecnologiaRed.text}"
+            )
+        )
+        filas.add(
+            FilaDatoModal(
+                etiqueta = "Recomendación Técnica",
+                valor = when {
+                    esBuena -> "Recepción óptima con la radiobase CNT. No requiere ajustes de antena."
+                    esBaja -> "Señal débil en esta ubicación. Prueba 'Refrescar Antena (Modo Avión)' o acércate a una zona despejada."
+                    else -> "Cobertura funcional para voz y datos. Si notas intermitencia, refresca el registro en la antena."
+                },
+                esAlerta = esBaja
+            )
+        )
+
+        mostrarModalCorporativo(
+            insignia = "TELEMETRÍA DE RADIO • CNT EP",
+            titulo = "Detalle de Calidad de Señal",
+            icono = TipoIcono.RED,
+            filasDatos = filas,
+            botones = listOf(
+                AccionModal("Refrescar Antena (Modo Avión)", EstiloBotonModal.ACENTO_CIAN) {
+                    mostrarModalRefrescarRed()
+                },
+                AccionModal("Entendido", EstiloBotonModal.NEUTRO_CERRAR)
+            )
+        )
+    }
 
     private fun mostrarDetalleBandejasSim() {
         val tm = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
