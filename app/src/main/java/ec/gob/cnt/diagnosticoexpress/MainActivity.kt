@@ -66,6 +66,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -269,11 +270,14 @@ class MainActivity : AppCompatActivity() {
         cargarTelemetriaDispositivo()
         aplicarTemaVisual(animado = false)
         configurarAccionesYResortes()
-        reproducirCortinaInicio()
-    }
 
-    override fun onRestart() {
-        super.onRestart()
+        // Al presionar Atrás en el menú principal se cierra la app para que al volver a abrirla inicie con su cortina
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                finish()
+            }
+        })
+
         reproducirCortinaInicio()
     }
 
@@ -282,6 +286,7 @@ class MainActivity : AppCompatActivity() {
         tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
         intentarImportarImeiDesdePortapapeles(silencioso = true)
         if (cortinaFinalizada) {
+            layoutCortina.visibility = View.GONE
             ejecutarDiagnostico(animarTarjetas = false)
             iniciarPulsosEnVivo()
         }
@@ -289,15 +294,32 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        handlerUI.removeCallbacksAndMessages(null)
         detenerPulsosEnVivo()
-        cortinaFinalizada = false
+        // Si el usuario salió antes de que terminara la cortina inicial, dejar listo el panel sin repetir cortina
+        if (!cortinaFinalizada) {
+            handlerUI.removeCallbacksAndMessages(null)
+            finalizarCortinaInmediatamente()
+        }
     }
 
     override fun onDestroy() {
         handlerUI.removeCallbacksAndMessages(null)
         detenerPulsosEnVivo()
         super.onDestroy()
+    }
+
+    private fun finalizarCortinaInmediatamente() {
+        layoutCortina.animate().cancel()
+        layoutCortina.visibility = View.GONE
+        cortinaFinalizada = true
+        listOf(
+            cardTelemetriaEquipo, cardContenedorAlerta,
+            layoutBarraHerramientas, cardContenedorResultados, cardContenedorAcciones
+        ).forEach {
+            it.animate().cancel()
+            it.alpha = 1f
+            it.translationY = 0f
+        }
     }
 
     private fun configurarBarraEstadoInmersiva() {
@@ -1634,7 +1656,6 @@ class MainActivity : AppCompatActivity() {
         ) == PackageManager.PERMISSION_GRANTED
 
         if (tienePermiso) {
-            // 1. En Android 8-9 (API 26-28) intenta leer los 15 dígitos completos directamente
             if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O..Build.VERSION_CODES.P) {
                 try {
                     val hw1 = tm.getImei(0).orEmpty()
@@ -1645,7 +1666,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // 2. En Android 10-16 (API 29+) extrae el Código TAC oficial de 8 dígitos por cada ranura
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
                     val t0 = tm.getTypeAllocationCode(0).orEmpty().filter { it.isDigit() }
@@ -1822,14 +1842,12 @@ class MainActivity : AppCompatActivity() {
                 .replace(":", "")
                 .replace(".", "")
 
-            // Busca secuencias exactas de 15 dígitos
             Regex("\\d{15}").findAll(limpia).forEach { m ->
                 if (validarImeiLuhnGsma(m.value)) {
                     hallados.add(m.value)
                 }
             }
 
-            // Si una línea tiene 16-17 dígitos por una barra del código de barras cercana, revisa ventanas de 15
             Regex("\\d{16,17}").findAll(limpia).forEach { m ->
                 val bloque = m.value
                 for (offset in 0..(bloque.length - 15)) {
@@ -1884,7 +1902,6 @@ class MainActivity : AppCompatActivity() {
             ).apply { bottomMargin = dpAPx(8) }
         }
 
-        // Encabezado de la cajita visual de IMEI
         val filaTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2063,7 +2080,6 @@ class MainActivity : AppCompatActivity() {
         )
         val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
 
-        // Contenedor extra que combina la Cajita Visual de IMEI 1/2 + Input manual opcional
         val bloqueExtra = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -2091,7 +2107,6 @@ class MainActivity : AppCompatActivity() {
 
         val botones = mutableListOf<AccionModal>()
 
-        // Si ya tenemos IMEI 1 completo, botón directo para consultarlo en ARCOTEL
         if (hw.imei1Completo.length == 15) {
             botones.add(
                 AccionModal("Consultar IMEI 1 en ARCOTEL (${hw.imei1Completo})", EstiloBotonModal.VERDE_CORPORATIVO) {
@@ -2120,7 +2135,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Botón extractor desde captura de pantalla *#06#
         val textoBotonCaptura = if (hw.imei1Completo.isEmpty()) {
             "Extraer IMEI 1 y 2 desde Captura (*#06#)"
         } else {
@@ -2136,7 +2150,6 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        // Botón validar entrada manual si el usuario escribió un número en la casilla
         botones.add(
             AccionModal("Validar / Guardar IMEI escrito", EstiloBotonModal.ACENTO_CIAN, cerrarAlTocar = false) {
                 val escrito = etImei.text?.toString()?.trim().orEmpty()
@@ -2692,7 +2705,7 @@ class MainActivity : AppCompatActivity() {
                     if (!cancelado.get()) {
                         handlerUI.post {
                             vistaVelocimetro.actualizarEstado(mbpsVivo, "Subida en vivo", esSubida = true)
-                            tvSubidaValor.text = String.format(Locale.US, "%.1f", mbpsVivo)
+                            tvSubidaValor.text = String.format(Locale.US, "%.1f", subidaMbps)
                         }
                     }
                 }
