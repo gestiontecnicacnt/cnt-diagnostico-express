@@ -41,8 +41,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
-import android.text.InputFilter
-import android.text.InputType
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -60,7 +58,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -69,7 +66,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -78,10 +74,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.card.MaterialCardView
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.Text
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -111,14 +103,10 @@ class MainActivity : AppCompatActivity() {
         private const val URL_CHATBOT_NEVA =
             "https://ia.cnt.gob.ec/widget-preview?bot=asistente-sac-eva&tenant=Contact-Center-CNT"
         private const val URL_ROBOT_PNG = "https://ia.cnt.gob.ec/assets/robot/robot.png"
-        private const val URL_ARCOTEL_IMEI_PRIMARIA = "https://www.tucelularlegal.info/"
-        private const val URL_ARCOTEL_HOMOLOGACION = "https://www.arcotel.gob.ec/homologacion/"
         private const val URL_POLITICA_PRIVACIDAD = "https://www.cnt.gob.ec"
         private const val PREFS_NAME = "cnt_diagnostico_prefs"
         private const val KEY_AVISO_MOSTRADO = "aviso_permiso_mostrado"
         private const val KEY_MODO_OSCURO = "modo_oscuro_activo"
-        private const val KEY_IMEI_1 = "imei_guardado_slot_1"
-        private const val KEY_IMEI_2 = "imei_guardado_slot_2"
         private const val ARCHIVO_ROBOT_CACHE = "robot_cnt_hd.png"
         private const val SUBTITULO_VELOCIDAD_LIMPIO = "Ping • Bajada • Subida"
     }
@@ -155,14 +143,6 @@ class MainActivity : AppCompatActivity() {
         val tieneDatosAsignados: Boolean
     )
 
-    private data class LecturaHardwareImei(
-        val imei1Completo: String,
-        val imei2Completo: String,
-        val tac1: String,
-        val tac2: String,
-        val soportaDualSlot: Boolean
-    )
-
     private data class FichaTecnicaEnlace(
         val esWifi: Boolean,
         val equipo: String,
@@ -178,17 +158,8 @@ class MainActivity : AppCompatActivity() {
     private var modoOscuroActivo = true
     private var listaBandejasDetectadas: List<InfoBandejaSim> = emptyList()
     private var bitmapRobotCache: Bitmap? = null
-    private var dialogoHomologacionActivo: Dialog? = null
-
     private var animPulsoHeader: ObjectAnimator? = null
     private var animPulsoAlerta: ObjectAnimator? = null
-
-    private val selectorCapturaImei =
-        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-            if (uri != null) {
-                procesarCapturaParaExtraerImei(uri)
-            }
-        }
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var panelPrincipal: LinearLayout
@@ -302,7 +273,6 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
-        intentarImportarImeiDesdePortapapeles(silencioso = true)
         if (cortinaFinalizada) {
             layoutCortina.visibility = View.GONE
             ejecutarDiagnostico(animarTarjetas = false)
@@ -412,6 +382,15 @@ class MainActivity : AppCompatActivity() {
         ivIconoHomologacion = findViewById(R.id.ivIconoHomologacion)
         tvTituloHomologacion = findViewById(R.id.tvTituloHomologacion)
         tvSubHomologacion = findViewById(R.id.tvSubHomologacion)
+
+        // Ocultar bloque de Homologación y expandir Mide tu Velocidad a ancho completo
+        cardBtnHomologacion.visibility = View.GONE
+        layoutBarraHerramientas.weightSum = 1f
+        (cardBtnVelocidad.layoutParams as? LinearLayout.LayoutParams)?.apply {
+            width = ViewGroup.LayoutParams.MATCH_PARENT
+            weight = 1f
+            marginEnd = 0
+        }
 
         cardContenedorAlerta = findViewById(R.id.cardContenedorAlerta)
         cardContenedorResultados = findViewById(R.id.cardContenedorResultados)
@@ -606,7 +585,6 @@ class MainActivity : AppCompatActivity() {
     private fun cargarTelemetriaDispositivo() {
         val equipo = obtenerNombreComercialEquipo()
         tvModeloDispositivo.text = "$equipo • Android ${Build.VERSION.RELEASE}"
-        tvSubHomologacion.text = "${Build.MODEL.orEmpty().ifBlank { "Equipo" }} • IMEI / ARCOTEL"
         tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
     }
 
@@ -710,11 +688,6 @@ class MainActivity : AppCompatActivity() {
         cardBtnVelocidad.setOnClickListener { vista ->
             vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             mostrarModalVelocimetro()
-        }
-
-        cardBtnHomologacion.setOnClickListener { vista ->
-            vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            mostrarModalHomologacionArcotel()
         }
 
         cardItemOperador.setOnClickListener { vista ->
@@ -1289,12 +1262,12 @@ class MainActivity : AppCompatActivity() {
             mostrarModalCorporativo(
                 insignia = "CNT EP • DIAGNÓSTICO SEGURO",
                 titulo = "Lectura de Bandejas SIM y Red",
-                subtitulo = "Autoriza el acceso de solo lectura para identificar tus líneas activas, código TAC y tecnología de red:",
+                subtitulo = "Autoriza el acceso de solo lectura para identificar tus líneas activas y la tecnología de red:",
                 icono = TipoIcono.SIM,
                 cancelable = false,
                 filasDatos = listOf(
                     FilaDatoModal("Bandejas y eSIM", "Identifica Bandeja 1, Bandeja 2 y perfiles eSIM"),
-                    FilaDatoModal("Estado de Red y TAC", "Detecta tecnología 5G / 4G LTE / 3G y código TAC del equipo"),
+                    FilaDatoModal("Estado de Red", "Detecta tecnología 5G / 4G LTE / 3G y calidad de señal"),
                     FilaDatoModal("Privacidad Garantizada", "No accede a llamadas, contactos ni ubicación", esExito = true)
                 ),
                 botones = listOf(
@@ -1773,1076 +1746,6 @@ class MainActivity : AppCompatActivity() {
                 AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
             )
         )
-    }
-
-    // ================= CAJITA VISUAL IMEI 1/2 + AUTO-LLENADO PORTAL ARCOTEL =================
-
-    private fun validarImeiLuhnGsma(imei: String): Boolean {
-        if (imei.length != 15 || !imei.all { it.isDigit() } || imei == "000000000000000") return false
-        var suma = 0
-        for (i in 0 until 15) {
-            var digito = imei[i].digitToInt()
-            if (i % 2 == 1) {
-                digito *= 2
-                if (digito > 9) digito -= 9
-            }
-            suma += digito
-        }
-        return suma % 10 == 0
-    }
-
-    private fun leerHardwareImeiYTac(): LecturaHardwareImei {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        var imei1 = prefs.getString(KEY_IMEI_1, "").orEmpty()
-        var imei2 = prefs.getString(KEY_IMEI_2, "").orEmpty()
-        var tac1 = ""
-        var tac2 = ""
-
-        val tm = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-        val ranuras = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) tm.phoneCount.coerceAtLeast(1) else 1
-        val soportaDual = ranuras >= 2 || listaBandejasDetectadas.size >= 2 || imei2.isNotEmpty()
-
-        val tienePermiso = ContextCompat.checkSelfPermission(
-            this, Manifest.permission.READ_PHONE_STATE
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (tienePermiso) {
-            if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O..Build.VERSION_CODES.P) {
-                try {
-                    val hw1 = tm.getImei(0).orEmpty()
-                    if (validarImeiLuhnGsma(hw1)) imei1 = hw1
-                    val hw2 = tm.getImei(1).orEmpty()
-                    if (validarImeiLuhnGsma(hw2) && hw2 != imei1) imei2 = hw2
-                } catch (_: Throwable) {
-                }
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                try {
-                    val t0 = tm.getTypeAllocationCode(0).orEmpty().filter { it.isDigit() }
-                    if (t0.length == 8) tac1 = t0
-                } catch (_: Throwable) {
-                }
-                if (tac1.isEmpty()) {
-                    try {
-                        val tDefault = tm.typeAllocationCode.orEmpty().filter { it.isDigit() }
-                        if (tDefault.length == 8) tac1 = tDefault
-                    } catch (_: Throwable) {
-                    }
-                }
-                try {
-                    val t1 = tm.getTypeAllocationCode(1).orEmpty().filter { it.isDigit() }
-                    if (t1.length == 8) tac2 = t1
-                } catch (_: Throwable) {
-                }
-                if (tac2.isEmpty() && listaBandejasDetectadas.size >= 2) {
-                    try {
-                        val sub2 = listaBandejasDetectadas[1].subId
-                        val tSub2 = tm.createForSubscriptionId(sub2).typeAllocationCode.orEmpty().filter { it.isDigit() }
-                        if (tSub2.length == 8) tac2 = tSub2
-                    } catch (_: Throwable) {
-                    }
-                }
-            }
-        }
-
-        if (tac1.isEmpty() && imei1.length == 15) tac1 = imei1.take(8)
-        if (tac2.isEmpty() && imei2.length == 15) tac2 = imei2.take(8)
-
-        return LecturaHardwareImei(
-            imei1Completo = imei1,
-            imei2Completo = imei2,
-            tac1 = tac1,
-            tac2 = tac2,
-            soportaDualSlot = soportaDual
-        )
-    }
-
-    private fun guardarImeisDetectados(nuevosImeis: List<String>, tac1: String, tac2: String) {
-        val validos = nuevosImeis.filter { validarImeiLuhnGsma(it) }.distinct()
-        if (validos.isEmpty()) return
-
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        var actual1 = prefs.getString(KEY_IMEI_1, "").orEmpty()
-        var actual2 = prefs.getString(KEY_IMEI_2, "").orEmpty()
-
-        if (validos.size >= 2) {
-            if (tac1.length == 8 && tac2.length == 8 && tac1 != tac2) {
-                actual1 = validos.firstOrNull { it.startsWith(tac1) } ?: validos[0]
-                actual2 = validos.firstOrNull { it.startsWith(tac2) && it != actual1 }
-                    ?: validos.firstOrNull { it != actual1 }.orEmpty()
-            } else {
-                actual1 = validos[0]
-                actual2 = validos[1]
-            }
-        } else {
-            val unico = validos[0]
-            if (tac2.length == 8 && tac1 != tac2 && unico.startsWith(tac2)) {
-                actual2 = unico
-            } else if (actual1.isEmpty() || actual1 == unico) {
-                actual1 = unico
-            } else if (actual2.isEmpty() || actual2 == unico) {
-                actual2 = unico
-            } else {
-                actual1 = unico
-            }
-        }
-
-        prefs.edit()
-            .putString(KEY_IMEI_1, actual1)
-            .putString(KEY_IMEI_2, actual2)
-            .apply()
-    }
-
-    private fun intentarImportarImeiDesdePortapapeles(silencioso: Boolean): Boolean {
-        return try {
-            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val textoClip = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
-            val candidatos = Regex("\\b\\d{15}\\b")
-                .findAll(textoClip.replace(" ", "").replace("-", ""))
-                .map { it.value }
-                .filter { validarImeiLuhnGsma(it) }
-                .distinct()
-                .toList()
-
-            if (candidatos.isNotEmpty()) {
-                val hw = leerHardwareImeiYTac()
-                val yaEstaba = candidatos.all { it == hw.imei1Completo || it == hw.imei2Completo }
-                if (!yaEstaba) {
-                    guardarImeisDetectados(candidatos, hw.tac1, hw.tac2)
-                    if (!silencioso) {
-                        Toast.makeText(this, "IMEI importado del portapapeles", Toast.LENGTH_SHORT).show()
-                    }
-                    return true
-                }
-            }
-            false
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun procesarCapturaParaExtraerImei(uriCaptura: Uri) {
-        val dialogoProcesando = mostrarModalCorporativo(
-            insignia = "MOTOR ÓPTICO LOCAL • CNT EP",
-            titulo = "Analizando Captura de Pantalla",
-            subtitulo = "Extrayendo y verificando los 15 dígitos de IMEI 1 e IMEI 2 sin subir imágenes a Internet...",
-            icono = TipoIcono.CAMARA,
-            cancelable = false,
-            vistaExtra = LinearLayout(this).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, dpAPx(8), 0, dpAPx(8))
-                addView(ProgressBar(this@MainActivity))
-            },
-            botones = emptyList()
-        )
-
-        try {
-            val imagen = InputImage.fromFilePath(this, uriCaptura)
-            val reconocedor = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-
-            reconocedor.process(imagen)
-                .addOnSuccessListener { visionText: Text ->
-                    dialogoProcesando.dismiss()
-                    val encontrados = extraerImeisDesdeOcr(visionText)
-                    if (encontrados.isNotEmpty()) {
-                        val hw = leerHardwareImeiYTac()
-                        guardarImeisDetectados(encontrados, hw.tac1, hw.tac2)
-                        dialogoHomologacionActivo?.dismiss()
-                        Toast.makeText(
-                            this,
-                            "¡Listo! Se extrajeron ${encontrados.size} IMEI(s) completos",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        mostrarModalHomologacionArcotel()
-                    } else {
-                        mostrarModalCorporativo(
-                            insignia = "CAPTURA SIN NÚMEROS IMEI",
-                            titulo = "No se detectó un IMEI de 15 dígitos",
-                            subtitulo = "Asegúrate de seleccionar la captura de pantalla donde aparecen los números del código *#06# o de 'Acerca del teléfono'.",
-                            icono = TipoIcono.ALERTA,
-                            botones = listOf(
-                                AccionModal("Seleccionar otra captura", EstiloBotonModal.ACENTO_CIAN) {
-                                    selectorCapturaImei.launch("image/*")
-                                },
-                                AccionModal("Ver guía para sacar *#06#", EstiloBotonModal.SECUNDARIO_BORDE) {
-                                    mostrarModalObtenerImeiSinError()
-                                },
-                                AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
-                            )
-                        )
-                    }
-                }
-                .addOnFailureListener {
-                    dialogoProcesando.dismiss()
-                    Toast.makeText(this, "No se pudo leer la imagen seleccionada", Toast.LENGTH_SHORT).show()
-                }
-        } catch (_: Exception) {
-            dialogoProcesando.dismiss()
-            Toast.makeText(this, "Error al abrir la captura seleccionada", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun extraerImeisDesdeOcr(visionText: Text): List<String> {
-        val hallados = mutableListOf<String>()
-
-        fun analizarLinea(lineaCruda: String) {
-            val limpia = lineaCruda
-                .replace(" ", "")
-                .replace("-", "")
-                .replace(":", "")
-                .replace(".", "")
-
-            Regex("\\d{15}").findAll(limpia).forEach { m ->
-                if (validarImeiLuhnGsma(m.value)) {
-                    hallados.add(m.value)
-                }
-            }
-
-            Regex("\\d{16,17}").findAll(limpia).forEach { m ->
-                val bloque = m.value
-                for (offset in 0..(bloque.length - 15)) {
-                    val sub = bloque.substring(offset, offset + 15)
-                    if (validarImeiLuhnGsma(sub)) {
-                        hallados.add(sub)
-                    }
-                }
-            }
-        }
-
-        for (bloque in visionText.textBlocks) {
-            for (linea in bloque.lines) {
-                analizarLinea(linea.text)
-            }
-        }
-        analizarLinea(visionText.text)
-        return hallados.distinct()
-    }
-
-    private fun crearCajitaVisualImeis(hw: LecturaHardwareImei): LinearLayout {
-        val esOscuro = modoOscuroActivo
-        val colorCaja = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_caja else R.color.cnt_gris_caja
-        )
-        val colorSuperficie = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_superficie else R.color.cnt_blanco
-        )
-        val colorBorde = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_borde else R.color.cnt_borde_tarjeta
-        )
-        val colorTexto = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_texto else R.color.cnt_texto_principal
-        )
-        val colorSubtexto = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_subtexto else R.color.cnt_texto_secundario
-        )
-        val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
-        val colorCianBrillante = ContextCompat.getColor(this, R.color.cnt_celeste_brillante)
-        val colorAzul = ContextCompat.getColor(this, R.color.cnt_azul_institucional)
-        val colorVerdeFondo = ContextCompat.getColor(this, R.color.cnt_verde_suave)
-        val colorVerdeBorde = ContextCompat.getColor(this, R.color.cnt_verde_borde)
-        val colorVerdeTexto = ContextCompat.getColor(this, R.color.cnt_verde_texto)
-
-        val contenedor = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dpAPx(12), dpAPx(11), dpAPx(12), dpAPx(11))
-            background = crearPastilla(colorCaja, colorCian, radioDp = 15, grosorBordeDp = 1)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dpAPx(8) }
-        }
-
-        val filaTop = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dpAPx(8) }
-        }
-        val tvTituloCaja = TextView(this).apply {
-            text = "IDENTIFICADORES IMEI DEL EQUIPO"
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.05f
-            setTextColor(if (esOscuro) colorCianBrillante else colorAzul)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        filaTop.addView(tvTituloCaja)
-
-        if (hw.imei1Completo.isNotEmpty() || hw.imei2Completo.isNotEmpty()) {
-            val btnLimpiar = TextView(this).apply {
-                text = "Limpiar"
-                textSize = 9.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(colorSubtexto)
-                setPadding(dpAPx(8), dpAPx(2), dpAPx(8), dpAPx(2))
-                background = crearPastilla(colorSuperficie, colorBorde, radioDp = 8)
-                setOnClickListener {
-                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                        .remove(KEY_IMEI_1)
-                        .remove(KEY_IMEI_2)
-                        .apply()
-                    dialogoHomologacionActivo?.dismiss()
-                    mostrarModalHomologacionArcotel()
-                }
-            }
-            filaTop.addView(btnLimpiar)
-        }
-        contenedor.addView(filaTop)
-
-        fun crearTarjetaSlotImei(
-            etiquetaSlot: String,
-            imeiCompleto: String,
-            tacHardware: String,
-            esUltimo: Boolean
-        ): LinearLayout {
-            val completo = imeiCompleto.length == 15
-            val fondoSlot = if (completo) colorVerdeFondo else colorSuperficie
-            val bordeSlot = if (completo) colorVerdeBorde else colorBorde
-
-            val cardSlot = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dpAPx(11), dpAPx(9), dpAPx(11), dpAPx(9))
-                background = crearPastilla(fondoSlot, bordeSlot, radioDp = 12)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { if (!esUltimo) bottomMargin = dpAPx(7) }
-            }
-
-            val filaEnc = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val tvSlot = TextView(this).apply {
-                text = etiquetaSlot
-                textSize = 10f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (completo) colorVerdeTexto else (if (esOscuro) colorCianBrillante else colorAzul))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val tvBadge = TextView(this).apply {
-                text = when {
-                    completo -> "15 DÍGITOS • COPIAR"
-                    tacHardware.length == 8 -> "TAC HARDWARE (8 DÍGITOS)"
-                    else -> "PENDIENTE CAPTURA"
-                }
-                textSize = 8.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (completo) colorVerdeTexto else colorSubtexto)
-                setPadding(dpAPx(7), dpAPx(2), dpAPx(7), dpAPx(2))
-                background = crearPastilla(
-                    if (completo) Color.parseColor("#BBF7D0") else colorCaja,
-                    if (completo) colorVerdeBorde else colorBorde,
-                    radioDp = 8
-                )
-            }
-            filaEnc.addView(tvSlot)
-            filaEnc.addView(tvBadge)
-
-            val tvNumero = TextView(this).apply {
-                text = when {
-                    completo -> imeiCompleto
-                    tacHardware.length == 8 -> "$tacHardware • • • • • • •"
-                    else -> "• • • • • • • • • • • • • • •"
-                }
-                textSize = if (completo) 16.5f else 14.5f
-                typeface = Typeface.MONOSPACE
-                setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
-                letterSpacing = 0.08f
-                setTextColor(if (completo) colorVerdeTexto else colorTexto)
-                setPadding(0, dpAPx(4), 0, dpAPx(2))
-            }
-
-            val tvNota = TextView(this).apply {
-                text = when {
-                    completo -> "Toca esta tarjeta para copiar o usa el botón inferior para auto-llenar ARCOTEL."
-                    tacHardware.length == 8 -> "Primeros 8 dígitos leídos del módem. Extrae la captura *#06# para ver los 15."
-                    else -> "Presiona 'Extraer IMEI desde Captura (*#06#)' para visualizarlo aquí."
-                }
-                textSize = 9.5f
-                setTextColor(if (completo) colorVerdeTexto else colorSubtexto)
-            }
-
-            cardSlot.addView(filaEnc)
-            cardSlot.addView(tvNumero)
-            cardSlot.addView(tvNota)
-
-            if (completo) {
-                instalarEfectoResorte(cardSlot)
-                cardSlot.setOnClickListener { v ->
-                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    copiarTextoPortapapeles(etiquetaSlot, imeiCompleto, mostrarToast = true)
-                }
-            } else if (tacHardware.length == 8) {
-                instalarEfectoResorte(cardSlot)
-                cardSlot.setOnClickListener { v ->
-                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    copiarTextoPortapapeles("TAC $etiquetaSlot", tacHardware, mostrarToast = true)
-                }
-            }
-
-            return cardSlot
-        }
-
-        val mostrarSlot2 = hw.soportaDualSlot || hw.imei2Completo.isNotEmpty() || hw.tac2.isNotEmpty()
-        contenedor.addView(
-            crearTarjetaSlotImei(
-                etiquetaSlot = "IMEI 1 • BANDEJA PRINCIPAL",
-                imeiCompleto = hw.imei1Completo,
-                tacHardware = hw.tac1,
-                esUltimo = !mostrarSlot2
-            )
-        )
-        if (mostrarSlot2) {
-            contenedor.addView(
-                crearTarjetaSlotImei(
-                    etiquetaSlot = "IMEI 2 • BANDEJA 2 / eSIM",
-                    imeiCompleto = hw.imei2Completo,
-                    tacHardware = hw.tac2,
-                    esUltimo = true
-                )
-            )
-        }
-
-        return contenedor
-    }
-
-    private fun mostrarModalHomologacionArcotel() {
-        intentarImportarImeiDesdePortapapeles(silencioso = true)
-
-        val marca = Build.BRAND.orEmpty().replaceFirstChar { it.uppercase() }.ifBlank { "Android" }
-        val codigoModelo = Build.MODEL.orEmpty().ifBlank { "Genérico" }
-        val hw = leerHardwareImeiYTac()
-
-        copiarTextoPortapapeles("Modelo Equipo", codigoModelo, mostrarToast = false)
-
-        val esOscuro = modoOscuroActivo
-        val colorCaja = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_caja else R.color.cnt_gris_caja
-        )
-        val colorTexto = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_texto else R.color.cnt_texto_principal
-        )
-        val colorHint = ContextCompat.getColor(
-            this, if (esOscuro) R.color.cnt_oscuro_subtexto else R.color.cnt_texto_secundario
-        )
-        val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
-
-        val bloqueExtra = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        bloqueExtra.addView(crearCajitaVisualImeis(hw))
-
-        val tvLabelInput = TextView(this).apply {
-            text = "O INGRESA / PEGA UN IMEI MANUALMENTE (15 DÍGITOS)"
-            textSize = 9f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(colorCian)
-            setPadding(dpAPx(2), dpAPx(2), 0, dpAPx(4))
-        }
-        val etImei = EditText(this).apply {
-            hint = "Ej: 354892101234567"
-            setHintTextColor(colorHint)
-            setTextColor(colorTexto)
-            textSize = 13f
-            inputType = InputType.TYPE_CLASS_NUMBER
-            filters = arrayOf(InputFilter.LengthFilter(15))
-            setPadding(dpAPx(13), dpAPx(10), dpAPx(13), dpAPx(10))
-            background = crearPastilla(colorCaja, colorCian, radioDp = 12)
-        }
-        bloqueExtra.addView(tvLabelInput)
-        bloqueExtra.addView(etImei)
-
-        val botones = mutableListOf<AccionModal>()
-
-        if (hw.imei1Completo.length == 15) {
-            botones.add(
-                AccionModal("Consultar IMEI 1 en ARCOTEL (${hw.imei1Completo})", EstiloBotonModal.VERDE_CORPORATIVO) {
-                    copiarTextoPortapapeles("IMEI 1", hw.imei1Completo, mostrarToast = false)
-                    abrirVisorArcotelIntegrado(
-                        titulo = "Consulta Oficial IMEI 1 • ARCOTEL",
-                        urlPrimaria = URL_ARCOTEL_IMEI_PRIMARIA,
-                        urlRespaldo = URL_ARCOTEL_HOMOLOGACION,
-                        datoCopiado = "Auto-llenado IMEI 1: ${hw.imei1Completo}",
-                        valorAutoLlenado = hw.imei1Completo,
-                        esConsultaImei = true
-                    )
-                }
-            )
-        }
-
-        if (hw.imei2Completo.length == 15) {
-            botones.add(
-                AccionModal("Consultar IMEI 2 en ARCOTEL (${hw.imei2Completo})", EstiloBotonModal.PRIMARIO_AZUL) {
-                    copiarTextoPortapapeles("IMEI 2", hw.imei2Completo, mostrarToast = false)
-                    abrirVisorArcotelIntegrado(
-                        titulo = "Consulta Oficial IMEI 2 • ARCOTEL",
-                        urlPrimaria = URL_ARCOTEL_IMEI_PRIMARIA,
-                        urlRespaldo = URL_ARCOTEL_HOMOLOGACION,
-                        datoCopiado = "Auto-llenado IMEI 2: ${hw.imei2Completo}",
-                        valorAutoLlenado = hw.imei2Completo,
-                        esConsultaImei = true
-                    )
-                }
-            )
-        }
-
-        val textoBotonCaptura = if (hw.imei1Completo.isEmpty()) {
-            "Extraer IMEI 1 y 2 desde Captura (*#06#)"
-        } else {
-            "Escanear otra Captura (*#06#)"
-        }
-        botones.add(
-            AccionModal(
-                textoBotonCaptura,
-                if (hw.imei1Completo.isEmpty()) EstiloBotonModal.PRIMARIO_AZUL else EstiloBotonModal.SECUNDARIO_BORDE,
-                cerrarAlTocar = false
-            ) {
-                selectorCapturaImei.launch("image/*")
-            }
-        )
-
-        botones.add(
-            AccionModal("Consultar IMEI escrito en ARCOTEL", EstiloBotonModal.ACENTO_CIAN, cerrarAlTocar = false) {
-                val escrito = etImei.text?.toString()?.trim().orEmpty()
-                if (escrito.isEmpty()) {
-                    mostrarModalObtenerImeiSinError()
-                } else if (validarImeiLuhnGsma(escrito)) {
-                    guardarImeisDetectados(listOf(escrito), hw.tac1, hw.tac2)
-                    copiarTextoPortapapeles("IMEI", escrito, mostrarToast = false)
-                    dialogoHomologacionActivo?.dismiss()
-                    abrirVisorArcotelIntegrado(
-                        titulo = "Consulta Oficial IMEI • ARCOTEL",
-                        urlPrimaria = URL_ARCOTEL_IMEI_PRIMARIA,
-                        urlRespaldo = URL_ARCOTEL_HOMOLOGACION,
-                        datoCopiado = "Auto-llenado IMEI: $escrito",
-                        valorAutoLlenado = escrito,
-                        esConsultaImei = true
-                    )
-                } else {
-                    mostrarModalCorporativo(
-                        insignia = "REVISIÓN DE ESCRITURA",
-                        titulo = "Verifica los 15 dígitos del IMEI",
-                        subtitulo = "El número ingresado (${escrito.length}/15 dígitos) no coincide con el dígito verificador oficial GSMA.",
-                        icono = TipoIcono.ALERTA,
-                        filasDatos = listOf(
-                            FilaDatoModal("Número revisado", "$escrito — Verifica cada dígito sin espacios.", esAlerta = true)
-                        ),
-                        botones = listOf(
-                            AccionModal("Cómo obtener mi *#06#", EstiloBotonModal.ACENTO_CIAN) {
-                                mostrarModalObtenerImeiSinError()
-                            },
-                            AccionModal("Corregir", EstiloBotonModal.NEUTRO_CERRAR)
-                        )
-                    )
-                }
-            }
-        )
-
-        botones.add(
-            AccionModal("Obtener *#06# o Ajustes del Teléfono", EstiloBotonModal.SECUNDARIO_BORDE) {
-                mostrarModalObtenerImeiSinError()
-            }
-        )
-
-        botones.add(
-            AccionModal("Certificados por Modelo ($codigoModelo)", EstiloBotonModal.SECUNDARIO_BORDE) {
-                copiarTextoPortapapeles("Modelo Equipo", codigoModelo, mostrarToast = false)
-                abrirVisorArcotelIntegrado(
-                    titulo = "Homologación por Modelo • ARCOTEL",
-                    urlPrimaria = URL_ARCOTEL_HOMOLOGACION,
-                    urlRespaldo = URL_ARCOTEL_IMEI_PRIMARIA,
-                    datoCopiado = "Auto-llenado Modelo: $codigoModelo",
-                    valorAutoLlenado = codigoModelo,
-                    esConsultaImei = false
-                )
-            }
-        )
-
-        botones.add(AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR))
-
-        dialogoHomologacionActivo = mostrarModalCorporativo(
-            insignia = "VERIFICACIÓN OFICIAL • ARCOTEL",
-            titulo = "Homologación e IMEI del Equipo",
-            subtitulo = "Modelo detectado: $marca • $codigoModelo (auto-llenado listo para ARCOTEL):",
-            icono = TipoIcono.ESCUDO,
-            vistaExtra = bloqueExtra,
-            botones = botones
-        )
-    }
-
-    private fun mostrarModalObtenerImeiSinError() {
-        mostrarModalCorporativo(
-            insignia = "GUÍA RÁPIDA SIN ERRORES • ANDROID",
-            titulo = "Cómo visualizar y capturar tu IMEI",
-            subtitulo = "Sigue cualquiera de estas dos vías para ver tus 15 dígitos y traerlos a la cajita visual:",
-            icono = TipoIcono.TELEFONO,
-            pasosGuia = listOf(
-                "Vía 1 (Teclado *#06#): Toca 'Abrir Teclado con *#06', digita solo el último símbolo # (sin presionar llamar), toma una captura de pantalla y luego elige 'Extraer IMEI desde Captura'.",
-                "Vía 2 (Ajustes del Equipo): Toca 'Ir a Acerca del Teléfono', mantén presionado sobre IMEI 1 para copiarlo y regresa aquí; se pegará solo en la cajita."
-            ),
-            botones = listOf(
-                AccionModal("Abrir Teclado con *#06 (Tocar solo #)", EstiloBotonModal.PRIMARIO_AZUL) {
-                    Toast.makeText(this, "Presiona únicamente la tecla # al final (NO pulses llamar)", Toast.LENGTH_LONG).show()
-                    try {
-                        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode("*#06")}")))
-                    } catch (_: Exception) {
-                        abrirAjustesSeguros(Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS)
-                    }
-                },
-                AccionModal("Ir a Acerca del Teléfono (Ajustes)", EstiloBotonModal.ACENTO_CIAN) {
-                    abrirAjustesSeguros(Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS)
-                },
-                AccionModal("Volver a Homologación", EstiloBotonModal.NEUTRO_CERRAR) {
-                    mostrarModalHomologacionArcotel()
-                }
-            )
-        )
-    }
-
-    private fun construirScriptAutoLlenadoArcotel(
-        valor: String,
-        esImei: Boolean,
-        forzarReescritura: Boolean
-    ): String {
-        val escapado = valor
-            .replace("\\", "\\\\")
-            .replace("'", "\\'")
-            .replace("\n", "")
-            .replace("\r", "")
-
-        return """
-            (function() {
-              try {
-                var objetivo = '$escapado';
-                if (!objetivo) return 'VACIO';
-                var esImei = $esImei;
-                var forzar = $forzarReescritura;
-
-                function obtenerDocumentos(docRaiz, lista, profundidad) {
-                  if (!docRaiz || profundidad > 3) return;
-                  lista.push(docRaiz);
-                  var marcos = docRaiz.querySelectorAll('iframe, frame');
-                  for (var i = 0; i < marcos.length; i++) {
-                    try {
-                      var subDoc = marcos[i].contentDocument || (marcos[i].contentWindow && marcos[i].contentWindow.document);
-                      if (subDoc) obtenerDocumentos(subDoc, lista, profundidad + 1);
-                    } catch (e) {}
-                  }
-                }
-
-                function esVisible(el) {
-                  if (!el || el.disabled || el.readOnly) return false;
-                  var st = window.getComputedStyle ? window.getComputedStyle(el) : null;
-                  if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) return false;
-                  var rect = el.getBoundingClientRect();
-                  return rect.width > 20 && rect.height > 10;
-                }
-
-                function escribirValorNativo(input, texto) {
-                  if (!forzar && input.dataset && input.dataset.cntUserEdited === '1') return false;
-                  input.focus();
-                  var descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
-                  if (descriptor && descriptor.set) {
-                    descriptor.set.call(input, texto);
-                  } else {
-                    input.value = texto;
-                  }
-                  input.setAttribute('value', texto);
-                  input.dispatchEvent(new Event('input', { bubbles: true }));
-                  input.dispatchEvent(new Event('change', { bubbles: true }));
-                  input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '0' }));
-                  input.dispatchEvent(new Event('blur', { bubbles: true }));
-
-                  if (input.dataset) {
-                    input.dataset.cntAutofilled = '1';
-                    if (!input.dataset.cntListenerAdded) {
-                      input.dataset.cntListenerAdded = '1';
-                      input.addEventListener('keydown', function() {
-                        input.dataset.cntUserEdited = '1';
-                      });
-                    }
-                  }
-                  input.style.border = '2px solid #009FE3';
-                  input.style.boxShadow = '0 0 0 3px rgba(0,159,227,0.22)';
-                  try {
-                    input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  } catch (e) {}
-                  return true;
-                }
-
-                var docs = [];
-                obtenerDocumentos(document, docs, 0);
-
-                var candidatosPrioritarios = [];
-                var candidatosGenerales = [];
-                var tiposValidos = { '': 1, 'text': 1, 'number': 1, 'tel': 1, 'search': 1 };
-
-                for (var d = 0; d < docs.length; d++) {
-                  var inputs = docs[d].querySelectorAll('input');
-                  for (var j = 0; j < inputs.length; j++) {
-                    var inp = inputs[j];
-                    var tipo = (inp.getAttribute('type') || '').toLowerCase();
-                    if (!tiposValidos[tipo] || !esVisible(inp)) continue;
-
-                    var meta = [
-                      inp.id || '',
-                      inp.name || '',
-                      inp.placeholder || '',
-                      inp.getAttribute('aria-label') || '',
-                      inp.className || ''
-                    ].join(' ').toLowerCase();
-
-                    if (esImei) {
-                      if (meta.indexOf('imei') !== -1 ||
-                          meta.indexOf('serie') !== -1 ||
-                          meta.indexOf('numero') !== -1 ||
-                          meta.indexOf('número') !== -1 ||
-                          meta.indexOf('ingrese') !== -1 ||
-                          inp.maxLength === 15) {
-                        candidatosPrioritarios.push(inp);
-                      } else if (meta.indexOf('search') === -1 && meta.indexOf('buscar') === -1) {
-                        candidatosGenerales.push(inp);
-                      }
-                    } else {
-                      if (meta.indexOf('modelo') !== -1 ||
-                          meta.indexOf('model') !== -1 ||
-                          meta.indexOf('equipo') !== -1 ||
-                          meta.indexOf('marca') !== -1 ||
-                          meta.indexOf('buscar') !== -1) {
-                        candidatosPrioritarios.push(inp);
-                      } else {
-                        candidatosGenerales.push(inp);
-                      }
-                    }
-                  }
-                }
-
-                var listaFinal = candidatosPrioritarios.length > 0 ? candidatosPrioritarios : candidatosGenerales;
-                if (listaFinal.length > 0) {
-                  var elegido = listaFinal[0];
-                  if (forzar || elegido.value !== objetivo) {
-                    escribirValorNativo(elegido, objetivo);
-                  }
-                  return 'LLENADO_OK';
-                }
-                return 'SIN_INPUT';
-              } catch (err) {
-                return 'ERR';
-              }
-            })();
-        """.trimIndent()
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun abrirVisorArcotelIntegrado(
-        titulo: String,
-        urlPrimaria: String,
-        urlRespaldo: String,
-        datoCopiado: String,
-        valorAutoLlenado: String = "",
-        esConsultaImei: Boolean = true
-    ) {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val hayInternet = cm.getNetworkCapabilities(cm.activeNetwork)
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-
-        if (!hayInternet) {
-            mostrarModalCorporativo(
-                insignia = "CONEXIÓN REQUERIDA",
-                titulo = "Sin acceso a Internet",
-                subtitulo = "Para consultar la base en línea de ARCOTEL necesitas conexión Wi-Fi o Datos Móviles activos.",
-                icono = TipoIcono.ALERTA,
-                filasDatos = listOf(FilaDatoModal("Dato listo en portapapeles", datoCopiado, esExito = true)),
-                botones = listOf(AccionModal("Entendido", EstiloBotonModal.PRIMARIO_AZUL))
-            )
-            return
-        }
-
-        val dialogoWeb = Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar)
-        dialogoWeb.requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-        val colorNoche = ContextCompat.getColor(this, R.color.cnt_azul_noche)
-        val colorAzul = ContextCompat.getColor(this, R.color.cnt_azul_institucional)
-        val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
-
-        val raiz = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F4F8FC"))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(colorNoche, colorAzul))
-            setPadding(dpAPx(12), dpAPx(10), dpAPx(12), dpAPx(10))
-        }
-
-        val colTit = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        colTit.addView(TextView(this).apply {
-            text = titulo
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-        })
-        colTit.addView(TextView(this).apply {
-            text = datoCopiado
-            textSize = 10f
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cnt_celeste_suave))
-        })
-
-        val webView = WebView(this).apply {
-            setBackgroundColor(Color.WHITE)
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                loadsImagesAutomatically = true
-                userAgentString = userAgentString.replace("; wv", "")
-            }
-        }
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-
-        if (valorAutoLlenado.isNotEmpty()) {
-            val btnReinyectar = TextView(this).apply {
-                text = "Auto-llenar"
-                textSize = 10f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                setPadding(dpAPx(9), dpAPx(6), dpAPx(9), dpAPx(6))
-                background = crearPastilla(
-                    ContextCompat.getColor(this@MainActivity, R.color.cnt_verde_whatsapp),
-                    ContextCompat.getColor(this@MainActivity, R.color.cnt_verde_borde),
-                    radioDp = 11
-                )
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dpAPx(6) }
-                setOnClickListener { v ->
-                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    copiarTextoPortapapeles("Consulta ARCOTEL", valorAutoLlenado, mostrarToast = false)
-                    val scriptForzado = construirScriptAutoLlenadoArcotel(
-                        valor = valorAutoLlenado,
-                        esImei = esConsultaImei,
-                        forzarReescritura = true
-                    )
-                    webView.evaluateJavascript(scriptForzado) { res ->
-                        if (res?.contains("LLENADO_OK") == true) {
-                            Toast.makeText(this@MainActivity, "Campo auto-llenado: $valorAutoLlenado", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(this@MainActivity, "Copiado listo para pegar: $valorAutoLlenado", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            }
-            instalarEfectoResorte(btnReinyectar)
-            header.addView(btnReinyectar)
-        }
-
-        val btnNavegador = TextView(this).apply {
-            text = "Chrome ↗"
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dpAPx(9), dpAPx(6), dpAPx(9), dpAPx(6))
-            background = crearPastilla(colorAzul, colorCian, radioDp = 11)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dpAPx(6) }
-            setOnClickListener { abrirEnlaceExterno(urlPrimaria) }
-        }
-
-        val btnCerrar = TextView(this).apply {
-            text = "✕"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dpAPx(33), dpAPx(33))
-            background = crearPastilla(
-                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_fondo),
-                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_borde),
-                radioDp = 16
-            )
-            setOnClickListener { dialogoWeb.dismiss() }
-        }
-
-        header.addView(colTit)
-        header.addView(btnNavegador)
-        header.addView(btnCerrar)
-
-        val barraCarga = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpAPx(3))
-        }
-
-        val marcoCentral = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-
-        val panelEstado = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dpAPx(24), dpAPx(24), dpAPx(24), dpAPx(24))
-            setBackgroundColor(Color.parseColor("#F4F8FC"))
-        }
-        val spinner = ProgressBar(this)
-        val tvMensajeCarga = TextView(this).apply {
-            text = "Conectando con el portal oficial de homologación..."
-            textSize = 12.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0F172A"))
-            gravity = Gravity.CENTER
-            setPadding(0, dpAPx(12), 0, dpAPx(8))
-        }
-        val btnAlterno = TextView(this).apply {
-            text = "Abrir Portal Alterno / Chrome"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            visibility = View.GONE
-            setPadding(dpAPx(16), dpAPx(10), dpAPx(16), dpAPx(10))
-            background = crearBotonDegradado(colorNoche, colorCian, radioDp = 13)
-            setOnClickListener { abrirEnlaceExterno(urlRespaldo) }
-        }
-        panelEstado.addView(spinner)
-        panelEstado.addView(tvMensajeCarga)
-        panelEstado.addView(btnAlterno)
-
-        var usoRespaldo = false
-        var cargaCompletada = false
-        var avisoAutoLlenadoMostrado = false
-
-        fun ejecutarInyeccionConReintentos() {
-            if (valorAutoLlenado.isEmpty()) return
-            val scriptNormal = construirScriptAutoLlenadoArcotel(
-                valor = valorAutoLlenado,
-                esImei = esConsultaImei,
-                forzarReescritura = false
-            )
-            val retrasos = listOf(150L, 750L, 1500L, 2600L)
-            for (delayMs in retrasos) {
-                handlerUI.postDelayed({
-                    if (dialogoWeb.isShowing) {
-                        webView.evaluateJavascript(scriptNormal) { res ->
-                            if (res?.contains("LLENADO_OK") == true && !avisoAutoLlenadoMostrado) {
-                                avisoAutoLlenadoMostrado = true
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Campo auto-llenado. Completa la verificación y consulta.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                }, delayMs)
-            }
-        }
-
-        val vigilanciaTimeout = Runnable {
-            if (!cargaCompletada) {
-                if (!usoRespaldo) {
-                    usoRespaldo = true
-                    tvMensajeCarga.text = "Conmutando al servidor alterno de ARCOTEL..."
-                    webView.loadUrl(urlRespaldo)
-                } else {
-                    spinner.visibility = View.GONE
-                    tvMensajeCarga.text = "El servidor externo de ARCOTEL presenta alta latencia en este momento.\nPuedes continuar en tu navegador externo con tu dato ya copiado."
-                    btnAlterno.visibility = View.VISIBLE
-                }
-            }
-        }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                barraCarga.progress = newProgress
-                if (newProgress >= 75) {
-                    cargaCompletada = true
-                    panelEstado.visibility = View.GONE
-                    barraCarga.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
-                }
-            }
-        }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                cargaCompletada = true
-                panelEstado.visibility = View.GONE
-                ejecutarInyeccionConReintentos()
-            }
-
-            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                if (request?.isForMainFrame == true) {
-                    if (!usoRespaldo) {
-                        usoRespaldo = true
-                        view?.loadUrl(urlRespaldo)
-                    } else {
-                        spinner.visibility = View.GONE
-                        panelEstado.visibility = View.VISIBLE
-                        tvMensajeCarga.text = "El portal externo de ARCOTEL está en mantenimiento temporal o fuera de línea."
-                        btnAlterno.visibility = View.VISIBLE
-                    }
-                }
-            }
-
-            override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                handler?.cancel()
-                if (!usoRespaldo) {
-                    usoRespaldo = true
-                    view?.loadUrl(urlRespaldo)
-                } else {
-                    spinner.visibility = View.GONE
-                    panelEstado.visibility = View.VISIBLE
-                    tvMensajeCarga.text = "Por seguridad SSL, continúa la consulta directamente en el navegador Chrome."
-                    btnAlterno.visibility = View.VISIBLE
-                }
-            }
-        }
-
-        marcoCentral.addView(webView)
-        marcoCentral.addView(panelEstado)
-
-        ViewCompat.setOnApplyWindowInsetsListener(raiz) { _, insets ->
-            val barras = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            header.setPadding(dpAPx(12), barras.top + dpAPx(8), dpAPx(12), dpAPx(10))
-            raiz.setPadding(0, 0, 0, barras.bottom)
-            insets
-        }
-
-        raiz.addView(header)
-        raiz.addView(barraCarga)
-        raiz.addView(marcoCentral)
-
-        dialogoWeb.setContentView(raiz)
-        dialogoWeb.window?.apply {
-            clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            statusBarColor = colorNoche
-        }
-
-        dialogoWeb.setOnDismissListener {
-            handlerUI.removeCallbacks(vigilanciaTimeout)
-            webView.stopLoading()
-            webView.destroy()
-        }
-
-        dialogoWeb.show()
-        handlerUI.postDelayed(vigilanciaTimeout, 7500L)
-        webView.loadUrl(urlPrimaria)
     }
 
     // ================= TELEMETRÍA WI-FI / ROUTER SIN PERMISO DE UBICACIÓN =================
@@ -4078,15 +2981,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun construirTextoReporte(): String {
-        val hw = leerHardwareImeiYTac()
-        val lineaImei = when {
-            hw.imei1Completo.isNotEmpty() -> "\n• IMEI 1: ${hw.imei1Completo}"
-            hw.tac1.isNotEmpty() -> "\n• TAC Equipo: ${hw.tac1}"
-            else -> ""
-        }
         return """
             DIAGNÓSTICO EXPRESS CNT EP
-            • Equipo: ${tvModeloDispositivo.text}$lineaImei
+            • Equipo: ${tvModeloDispositivo.text}
             • Bandejas / Operador: ${tvOperador.text}
             • Estado SIM/eSIM: ${tvEstadoSim.text}
             • Tecnología: ${tvTecnologiaRed.text}
@@ -4104,7 +3001,7 @@ class MainActivity : AppCompatActivity() {
             subtitulo = "Aplicación diseñada bajo cumplimiento estricto de políticas de Google Play Store:",
             icono = TipoIcono.ESCUDO,
             filasDatos = listOf(
-                FilaDatoModal("Procesamiento 100% Local", "La lectura de SIM, eSIM, TAC y capturas de IMEI ocurre únicamente en tu teléfono.", esExito = true),
+                FilaDatoModal("Procesamiento 100% Local", "La lectura de SIM, eSIM y parámetros de red ocurre únicamente en tu teléfono.", esExito = true),
                 FilaDatoModal("Cero Datos Invasivos", "No recopila ubicación GPS, contactos, llamadas ni sube imágenes a servidores externos."),
                 FilaDatoModal("Conexiones Bajo Demanda", "El medidor de velocidad y el Asistente NEVA solo se activan cuando tú los abres.")
             ),
