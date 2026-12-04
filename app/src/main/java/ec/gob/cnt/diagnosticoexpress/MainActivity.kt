@@ -3409,7 +3409,7 @@ class MainActivity : AppCompatActivity() {
                     if (!cancelado.get()) {
                         handlerUI.post {
                             vistaVelocimetro.actualizarEstado(mbpsVivo, "Subida en vivo", esSubida = true)
-                            tvSubidaValor.text = String.format(Locale.US, "%.1f", subidaMbps)
+                            tvSubidaValor.text = String.format(Locale.US, "%.1f", mbpsVivo)
                         }
                     }
                 }
