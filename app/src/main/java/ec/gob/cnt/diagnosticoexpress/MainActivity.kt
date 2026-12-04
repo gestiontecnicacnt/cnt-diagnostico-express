@@ -31,6 +31,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.http.SslError
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -82,7 +84,12 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -154,6 +161,15 @@ class MainActivity : AppCompatActivity() {
         val tac1: String,
         val tac2: String,
         val soportaDualSlot: Boolean
+    )
+
+    private data class FichaTecnicaEnlace(
+        val esWifi: Boolean,
+        val equipo: String,
+        val tipoServicio: String,
+        val canalBanda: String,
+        val routerInicial: String,
+        val ipGateway: String
     )
 
     private val handlerUI = Handler(Looper.getMainLooper())
@@ -701,7 +717,6 @@ class MainActivity : AppCompatActivity() {
             mostrarModalHomologacionArcotel()
         }
 
-        // Las 6 tarjetas del Panel 2 ahora son completamente interactivas
         cardItemOperador.setOnClickListener { vista ->
             vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             mostrarDetalleBandejasSim()
@@ -2830,6 +2845,246 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(urlPrimaria)
     }
 
+    // ================= TELEMETRÍA WI-FI / ROUTER SIN PERMISO DE UBICACIÓN =================
+
+    private fun calcularCanalWifi(frecuenciaMhz: Int): String {
+        return when {
+            frecuenciaMhz == 2484 -> "Canal 14 • Banda 2.4 GHz ($frecuenciaMhz MHz)"
+            frecuenciaMhz in 2412..2472 -> {
+                val canal = (frecuenciaMhz - 2407) / 5
+                "Canal $canal • Banda 2.4 GHz ($frecuenciaMhz MHz)"
+            }
+            frecuenciaMhz in 5170..5895 -> {
+                val canal = (frecuenciaMhz - 5000) / 5
+                "Canal $canal • Banda 5 GHz ($frecuenciaMhz MHz)"
+            }
+            frecuenciaMhz == 5935 -> "Canal 2 • Banda 6 GHz ($frecuenciaMhz MHz)"
+            frecuenciaMhz in 5955..7115 -> {
+                val canal = (frecuenciaMhz - 5950) / 5
+                "Canal $canal • Banda 6 GHz ($frecuenciaMhz MHz)"
+            }
+            else -> "Canal automático"
+        }
+    }
+
+    private fun obtenerEstandarWifi(wifiInfo: WifiInfo?): String {
+        if (wifiInfo == null) return "Wi-Fi Estándar"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            when (wifiInfo.wifiStandard) {
+                8 -> return "Wi-Fi 7 (802.11be)"
+                6 -> return "Wi-Fi 6 / 6E (802.11ax)"
+                5 -> return "Wi-Fi 5 (802.11ac)"
+                4 -> return "Wi-Fi 4 (802.11n)"
+                1 -> return "Wi-Fi Legacy (802.11a/b/g)"
+            }
+        }
+        return when {
+            wifiInfo.frequency >= 5925 -> "Wi-Fi 6E (6 GHz)"
+            wifiInfo.frequency >= 4900 -> "Wi-Fi 5 (5 GHz)"
+            wifiInfo.frequency in 2400..2500 -> "Wi-Fi 4 (2.4 GHz)"
+            else -> "Wi-Fi Estándar"
+        }
+    }
+
+    private fun obtenerIpPuertaEnlace(cm: ConnectivityManager): String {
+        try {
+            val linkProps = cm.getLinkProperties(cm.activeNetwork)
+            val rutaDefault = linkProps?.routes?.firstOrNull { route ->
+                route.isDefaultRoute && route.gateway is Inet4Address
+            } ?: linkProps?.routes?.firstOrNull { route ->
+                val gw = route.gateway
+                gw is Inet4Address && gw.hostAddress != "0.0.0.0"
+            }
+            val ip = (rutaDefault?.gateway as? Inet4Address)?.hostAddress.orEmpty()
+            if (ip.isNotBlank() && ip != "0.0.0.0") return ip
+        } catch (_: Throwable) {
+        }
+
+        return try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
+            val gw = wm?.dhcpInfo?.gateway ?: 0
+            if (gw != 0) {
+                "${gw and 0xff}.${gw shr 8 and 0xff}.${gw shr 16 and 0xff}.${gw shr 24 and 0xff}"
+            } else {
+                ""
+            }
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun construirFichaTecnicaEnlace(): FichaTecnicaEnlace {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val cap = cm.getNetworkCapabilities(cm.activeNetwork)
+        val esWifi = cap?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val equipo = "${obtenerNombreComercialEquipo()} • Android ${Build.VERSION.RELEASE}"
+
+        if (esWifi) {
+            var wifiInfo: WifiInfo? = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                wifiInfo = cap?.transportInfo as? WifiInfo
+            }
+            if (wifiInfo == null) {
+                try {
+                    val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                    @Suppress("DEPRECATION")
+                    wifiInfo = wm?.connectionInfo
+                } catch (_: Throwable) {
+                }
+            }
+
+            val estandar = obtenerEstandarWifi(wifiInfo)
+            val linkMbps = wifiInfo?.linkSpeed ?: -1
+            val rssi = wifiInfo?.rssi ?: -127
+            val freq = wifiInfo?.frequency ?: -1
+
+            val servicioTxt = buildString {
+                append(estandar)
+                if (linkMbps > 0) append(" • Enlace $linkMbps Mbps")
+            }
+
+            val canalBase = if (freq > 0) calcularCanalWifi(freq) else "Canal automático"
+            val canalTxt = if (rssi in -115..-15) "$canalBase ($rssi dBm)" else canalBase
+
+            val ipGw = obtenerIpPuertaEnlace(cm)
+            val routerInicial = when {
+                ipGw == "192.168.100.1" -> "Detectando ONT ($ipGw)..."
+                ipGw.isNotBlank() -> "Detectando router ($ipGw)..."
+                else -> "Puerta de enlace local"
+            }
+
+            return FichaTecnicaEnlace(
+                esWifi = true,
+                equipo = equipo,
+                tipoServicio = servicioTxt,
+                canalBanda = canalTxt,
+                routerInicial = routerInicial,
+                ipGateway = ipGw
+            )
+        } else {
+            val chipDatos = listaBandejasDetectadas.firstOrNull { it.tieneDatosAsignados }
+                ?: listaBandejasDetectadas.firstOrNull()
+            val tipoSim = when {
+                chipDatos == null -> "Red Celular"
+                chipDatos.esEsim -> "eSIM (Bandeja ${chipDatos.numeroBandeja})"
+                else -> "SIM Física (Bandeja ${chipDatos.numeroBandeja})"
+            }
+            val operadora = chipDatos?.operadora ?: tvOperador.text.toString()
+
+            return FichaTecnicaEnlace(
+                esWifi = false,
+                equipo = equipo,
+                tipoServicio = "Datos Móviles • ${tvTecnologiaRed.text}",
+                canalBanda = "$tipoSim • Señal ${tvCalidadSenal.text}",
+                routerInicial = "Radiobase $operadora",
+                ipGateway = ""
+            )
+        }
+    }
+
+    private fun detectarModeloRouterUpnp(ipGateway: String): String {
+        val etiquetaFallback = when {
+            ipGateway == "192.168.100.1" -> "ONT Fibra Óptica • IP 192.168.100.1"
+            ipGateway.isNotBlank() -> "Router Local • IP $ipGateway"
+            else -> "Puerta de enlace estándar"
+        }
+        if (ipGateway.isBlank()) return etiquetaFallback
+
+        var socket: DatagramSocket? = null
+        try {
+            socket = DatagramSocket().apply {
+                soTimeout = 900
+                broadcast = true
+            }
+            val consultaSsdp = (
+                "M-SEARCH * HTTP/1.1\r\n" +
+                    "HOST: 239.255.255.250:1900\r\n" +
+                    "MAN: \"ssdp:discover\"\r\n" +
+                    "MX: 1\r\n" +
+                    "ST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n"
+                ).toByteArray(Charsets.UTF_8)
+
+            // Envía multicast SSDP y unicast directo a la IP del router
+            val destinos = listOf(
+                InetSocketAddress(InetAddress.getByName("239.255.255.250"), 1900),
+                InetSocketAddress(InetAddress.getByName(ipGateway), 1900)
+            )
+            for (dest in destinos) {
+                try {
+                    socket.send(DatagramPacket(consultaSsdp, consultaSsdp.size, dest))
+                } catch (_: Exception) {
+                }
+            }
+
+            var locationUrl = ""
+            val buf = ByteArray(2048)
+            val limiteTiempo = SystemClock.elapsedRealtime() + 1000L
+
+            while (SystemClock.elapsedRealtime() < limiteTiempo) {
+                try {
+                    val paquete = DatagramPacket(buf, buf.size)
+                    socket.receive(paquete)
+                    val respuesta = String(paquete.data, 0, paquete.length, Charsets.UTF_8)
+                    val matchLoc = Regex("(?im)^LOCATION:\\s*(http://[^\\r\\n]+)").find(respuesta)
+                    val urlEncontrada = matchLoc?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    if (urlEncontrada.isNotEmpty()) {
+                        locationUrl = urlEncontrada
+                        if (urlEncontrada.contains(ipGateway)) break
+                    }
+                } catch (_: Exception) {
+                    break
+                }
+            }
+
+            if (locationUrl.isNotEmpty()) {
+                val conn = (URL(locationUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 900
+                    readTimeout = 900
+                    requestMethod = "GET"
+                }
+                if (conn.responseCode in 200..299) {
+                    val xml = conn.inputStream.bufferedReader().use { it.readText() }
+                    conn.disconnect()
+
+                    fun extraerTagXml(tag: String): String {
+                        return Regex("(?is)<$tag>([^<]+)</$tag>")
+                            .find(xml)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    }
+
+                    val fabricante = extraerTagXml("manufacturer")
+                    val modelo = extraerTagXml("modelName")
+                    val nombreAmigable = extraerTagXml("friendlyName")
+
+                    val nombreEquipoRed = when {
+                        fabricante.isNotBlank() && modelo.isNotBlank() -> {
+                            if (modelo.startsWith(fabricante, ignoreCase = true)) modelo
+                            else "$fabricante $modelo"
+                        }
+                        modelo.isNotBlank() -> modelo
+                        nombreAmigable.isNotBlank() -> nombreAmigable
+                        fabricante.isNotBlank() -> fabricante
+                        else -> ""
+                    }
+
+                    if (nombreEquipoRed.isNotBlank()) {
+                        val limpio = nombreEquipoRed.take(28).trim()
+                        return "$limpio • IP $ipGateway"
+                    }
+                } else {
+                    conn.disconnect()
+                }
+            }
+        } catch (_: Throwable) {
+        } finally {
+            try {
+                socket?.close()
+            } catch (_: Exception) {
+            }
+        }
+        return etiquetaFallback
+    }
+
     // ================= MEDIDOR DE VELOCIDAD REAL MULTIHILO + AUTO-LIMPIEZA =================
 
     private fun mostrarModalVelocimetro() {
@@ -2853,34 +3108,37 @@ class MainActivity : AppCompatActivity() {
             this, if (esOscuro) R.color.cnt_oscuro_subtexto else R.color.cnt_texto_secundario
         )
         val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
+        val colorCianBrillante = ContextCompat.getColor(this, R.color.cnt_celeste_brillante)
         val colorAzul = ContextCompat.getColor(this, R.color.cnt_azul_institucional)
         val colorAzulProfundo = ContextCompat.getColor(this, R.color.cnt_azul_profundo)
 
+        val fichaInicial = construirFichaTecnicaEnlace()
+
         val contenedorRaiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dpAPx(18), dpAPx(16), dpAPx(18), dpAPx(16))
+            setPadding(dpAPx(16), dpAPx(14), dpAPx(16), dpAPx(14))
             background = crearPastilla(colorSuperficie, colorBorde, radioDp = 22)
         }
 
         val tvTitulo = TextView(this).apply {
             text = "MEDIDOR DE VELOCIDAD EN VIVO • CNT EP"
-            textSize = 12.5f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorCian)
             gravity = Gravity.CENTER
         }
         val tvRedActual = TextView(this).apply {
-            text = "Red evaluada: ${tvConexionActiva.text} • ${tvTecnologiaRed.text}"
-            textSize = 11f
+            text = "Conexión activa: ${tvConexionActiva.text}"
+            textSize = 10.5f
             setTextColor(colorSubtexto)
             gravity = Gravity.CENTER
-            setPadding(0, dpAPx(2), 0, dpAPx(6))
+            setPadding(0, dpAPx(1), 0, dpAPx(4))
         }
 
         val vistaVelocimetro = SpeedGaugeView(this, esOscuro).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dpAPx(190)
+                dpAPx(165)
             )
         }
 
@@ -2890,20 +3148,20 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dpAPx(8) }
+            ).apply { topMargin = dpAPx(6) }
         }
 
         fun crearCajaMetrica(etiqueta: String): Pair<LinearLayout, TextView> {
             val tvValor = TextView(this).apply {
                 text = "--"
-                textSize = 14f
+                textSize = 13.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorTexto)
                 gravity = Gravity.CENTER
             }
             val tvLbl = TextView(this).apply {
                 text = etiqueta
-                textSize = 9f
+                textSize = 8.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorCian)
                 gravity = Gravity.CENTER
@@ -2911,7 +3169,7 @@ class MainActivity : AppCompatActivity() {
             val caja = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dpAPx(6), dpAPx(8), dpAPx(6), dpAPx(8))
+                setPadding(dpAPx(5), dpAPx(7), dpAPx(5), dpAPx(7))
                 background = crearPastilla(colorCaja, colorBorde, radioDp = 12)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginStart = dpAPx(3)
@@ -2931,12 +3189,93 @@ class MainActivity : AppCompatActivity() {
         filaMetricas.addView(cajaBajada)
         filaMetricas.addView(cajaSubida)
 
+        // FICHA TÉCNICA DE CONEXIÓN (EQUIPO, SERVICIO, CANAL Y ROUTER)
+        val cajaFichaTecnica = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dpAPx(10), dpAPx(8), dpAPx(10), dpAPx(8))
+            background = crearPastilla(colorCaja, colorBorde, radioDp = 13)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpAPx(8) }
+        }
+
+        val tvHeaderFicha = TextView(this).apply {
+            text = "FICHA TÉCNICA DE CONEXIÓN Y ENLACE"
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.05f
+            setTextColor(if (esOscuro) colorCianBrillante else colorAzul)
+            setPadding(0, 0, 0, dpAPx(5))
+        }
+        cajaFichaTecnica.addView(tvHeaderFicha)
+
+        fun crearCeldaFicha(etiqueta: String, valorInicial: String): Pair<LinearLayout, TextView> {
+            val tvTit = TextView(this).apply {
+                text = etiqueta
+                textSize = 8.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(colorSubtexto)
+            }
+            val tvDato = TextView(this).apply {
+                text = valorInicial
+                textSize = 10.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(colorTexto)
+                maxLines = 2
+            }
+            val celda = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dpAPx(7), dpAPx(5), dpAPx(7), dpAPx(5))
+                background = crearPastilla(colorSuperficie, colorBorde, radioDp = 9)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                addView(tvTit)
+                addView(tvDato)
+            }
+            return Pair(celda, tvDato)
+        }
+
+        val filaFicha1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            weightSum = 2f
+        }
+        val (celdaEquipo, tvFichaEquipo) = crearCeldaFicha("EQUIPO MÓVIL", fichaInicial.equipo)
+        (celdaEquipo.layoutParams as LinearLayout.LayoutParams).marginEnd = dpAPx(3)
+        val (celdaServicio, tvFichaServicio) = crearCeldaFicha("TIPO DE SERVICIO", fichaInicial.tipoServicio)
+        (celdaServicio.layoutParams as LinearLayout.LayoutParams).marginStart = dpAPx(3)
+        filaFicha1.addView(celdaEquipo)
+        filaFicha1.addView(celdaServicio)
+
+        val filaFicha2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            weightSum = 2f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpAPx(5) }
+        }
+        val (celdaCanal, tvFichaCanal) = crearCeldaFicha(
+            if (fichaInicial.esWifi) "CANAL / FRECUENCIA" else "CHIP Y COBERTURA",
+            fichaInicial.canalBanda
+        )
+        (celdaCanal.layoutParams as LinearLayout.LayoutParams).marginEnd = dpAPx(3)
+        val (celdaRouter, tvFichaRouter) = crearCeldaFicha(
+            if (fichaInicial.esWifi) "ROUTER / PUERTA ENLACE" else "NODO DE RED",
+            fichaInicial.routerInicial
+        )
+        (celdaRouter.layoutParams as LinearLayout.LayoutParams).marginStart = dpAPx(3)
+        filaFicha2.addView(celdaCanal)
+        filaFicha2.addView(celdaRouter)
+
+        cajaFichaTecnica.addView(filaFicha1)
+        cajaFichaTecnica.addView(filaFicha2)
+
         val tvVeredicto = TextView(this).apply {
             text = "Preparando prueba multihilo..."
-            textSize = 11f
+            textSize = 10.5f
             setTextColor(colorSubtexto)
             gravity = Gravity.CENTER
-            setPadding(dpAPx(8), dpAPx(10), dpAPx(8), dpAPx(10))
+            setPadding(dpAPx(6), dpAPx(8), dpAPx(6), dpAPx(8))
         }
 
         val filaBotones = LinearLayout(this).apply {
@@ -2950,7 +3289,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTexto)
             gravity = Gravity.CENTER
-            setPadding(dpAPx(10), dpAPx(11), dpAPx(10), dpAPx(11))
+            setPadding(dpAPx(10), dpAPx(10), dpAPx(10), dpAPx(10))
             background = crearPastilla(colorCaja, colorBorde, radioDp = 14)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dpAPx(5)
@@ -2963,7 +3302,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(dpAPx(10), dpAPx(11), dpAPx(10), dpAPx(11))
+            setPadding(dpAPx(10), dpAPx(10), dpAPx(10), dpAPx(10))
             background = crearBotonDegradado(colorAzulProfundo, colorAzul, radioDp = 14)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dpAPx(5)
@@ -2980,6 +3319,7 @@ class MainActivity : AppCompatActivity() {
         contenedorRaiz.addView(tvRedActual)
         contenedorRaiz.addView(vistaVelocimetro)
         contenedorRaiz.addView(filaMetricas)
+        contenedorRaiz.addView(cajaFichaTecnica)
         contenedorRaiz.addView(tvVeredicto)
         contenedorRaiz.addView(filaBotones)
 
@@ -2987,7 +3327,7 @@ class MainActivity : AppCompatActivity() {
         dialogo.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialogo.window?.setDimAmount(0.68f)
         dialogo.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            (resources.displayMetrics.widthPixels * 0.93f).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
 
@@ -3005,6 +3345,22 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun lanzarPruebaReal() {
+            val fichaActualizada = construirFichaTecnicaEnlace()
+            tvRedActual.text = "Conexión activa: ${tvConexionActiva.text}"
+            tvFichaEquipo.text = fichaActualizada.equipo
+            tvFichaServicio.text = fichaActualizada.tipoServicio
+            tvFichaCanal.text = fichaActualizada.canalBanda
+            tvFichaRouter.text = fichaActualizada.routerInicial
+
+            if (fichaActualizada.esWifi && fichaActualizada.ipGateway.isNotBlank()) {
+                ejecutorRed.execute {
+                    val infoRouter = detectarModeloRouterUpnp(fichaActualizada.ipGateway)
+                    if (!cancelado.get()) {
+                        handlerUI.post { tvFichaRouter.text = infoRouter }
+                    }
+                }
+            }
+
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val hayInternet = cm.getNetworkCapabilities(cm.activeNetwork)
                 ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
@@ -3055,7 +3411,7 @@ class MainActivity : AppCompatActivity() {
                     if (!cancelado.get()) {
                         handlerUI.post {
                             vistaVelocimetro.actualizarEstado(mbpsVivo, "Subida en vivo", esSubida = true)
-                            tvSubidaValor.text = String.format(Locale.US, "%.1f", mbpsVivo)
+                            tvSubidaValor.text = String.format(Locale.US, "%.1f", subidaMbps)
                         }
                     }
                 }
@@ -3838,10 +4194,10 @@ class MainActivity : AppCompatActivity() {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
 
-            val grosor = dpAPx(13).toFloat()
+            val grosor = dpAPx(12).toFloat()
             val cx = w / 2f
             val cy = h * 0.60f
-            val radio = min(w * 0.38f, h * 0.46f)
+            val radio = min(w * 0.36f, h * 0.46f)
 
             rectArco.set(cx - radio, cy - radio, cx + radio, cy + radio)
 
@@ -3863,18 +4219,18 @@ class MainActivity : AppCompatActivity() {
                 canvas.drawArc(rectArco, 150f, barrido, false, paintProgreso)
             }
 
-            paintEscala.textSize = dpAPx(9).toFloat()
+            paintEscala.textSize = dpAPx(8).toFloat()
             paintEscala.color = if (modoOscuro) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
             val marcas = listOf(0f to "0", 0.30f to "10", 0.70f to "50", 1.0f to "150+")
             for ((p, textoMarca) in marcas) {
                 val angRad = Math.toRadians((150.0 + 240.0 * p))
-                val rx = cx + (radio + dpAPx(16)) * cos(angRad).toFloat()
-                val ry = cy + (radio + dpAPx(16)) * sin(angRad).toFloat() + dpAPx(3)
+                val rx = cx + (radio + dpAPx(15)) * cos(angRad).toFloat()
+                val ry = cy + (radio + dpAPx(15)) * sin(angRad).toFloat() + dpAPx(3)
                 canvas.drawText(textoMarca, rx, ry, paintEscala)
             }
 
             val angAguja = Math.toRadians((150.0 + barrido))
-            val longitudAguja = radio - dpAPx(14)
+            val longitudAguja = radio - dpAPx(12)
             val ax = cx + longitudAguja * cos(angAguja).toFloat()
             val ay = cy + longitudAguja * sin(angAguja).toFloat()
 
@@ -3883,13 +4239,13 @@ class MainActivity : AppCompatActivity() {
             canvas.drawLine(cx, cy, ax, ay, paintAguja)
 
             paintCentro.color = cFin
-            canvas.drawCircle(cx, cy, dpAPx(6).toFloat(), paintCentro)
+            canvas.drawCircle(cx, cy, dpAPx(5).toFloat(), paintCentro)
 
-            paintNumero.textSize = dpAPx(23).toFloat()
+            paintNumero.textSize = dpAPx(21).toFloat()
             paintNumero.color = if (modoOscuro) Color.WHITE else Color.parseColor("#0F172A")
             canvas.drawText(String.format(Locale.US, "%.1f Mbps", mbpsAnimado), cx, cy + radio * 0.52f, paintNumero)
 
-            paintSub.textSize = dpAPx(11).toFloat()
+            paintSub.textSize = dpAPx(10).toFloat()
             paintSub.color = cFin
             canvas.drawText(etiquetaFase, cx, cy + radio * 0.76f, paintSub)
         }
