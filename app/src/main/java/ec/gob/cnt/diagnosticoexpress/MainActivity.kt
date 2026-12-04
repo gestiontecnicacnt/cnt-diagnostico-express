@@ -3005,7 +3005,6 @@ class MainActivity : AppCompatActivity() {
                     "ST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n"
                 ).toByteArray(Charsets.UTF_8)
 
-            // Envía multicast SSDP y unicast directo a la IP del router
             val destinos = listOf(
                 InetSocketAddress(InetAddress.getByName("239.255.255.250"), 1900),
                 InetSocketAddress(InetAddress.getByName(ipGateway), 1900)
@@ -3189,7 +3188,6 @@ class MainActivity : AppCompatActivity() {
         filaMetricas.addView(cajaBajada)
         filaMetricas.addView(cajaSubida)
 
-        // FICHA TÉCNICA DE CONEXIÓN (EQUIPO, SERVICIO, CANAL Y ROUTER)
         val cajaFichaTecnica = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dpAPx(10), dpAPx(8), dpAPx(10), dpAPx(8))
