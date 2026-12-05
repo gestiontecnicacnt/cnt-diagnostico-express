@@ -187,6 +187,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var relojActivo = false
+    private val runnableRelojEnVivo = object : Runnable {
+        override fun run() {
+            if (!relojActivo || isFinishing || isDestroyed) return
+            val horaViva = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+            tvEstadoEscaneoHeader.text = "AUTO • $horaViva"
+            handlerUI.postDelayed(this, 1000L)
+        }
+    }
+
+    private fun iniciarRelojEnVivo() {
+        if (relojActivo) return
+        relojActivo = true
+        handlerUI.removeCallbacks(runnableRelojEnVivo)
+        handlerUI.post(runnableRelojEnVivo)
+    }
+
+    private fun detenerRelojEnVivo() {
+        relojActivo = false
+        handlerUI.removeCallbacks(runnableRelojEnVivo)
+    }
+
     private val callbackRedEnVivo = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: android.net.Network) {
             programarRefrescoAutomatico()
@@ -454,23 +476,9 @@ class MainActivity : AppCompatActivity() {
             tecnologia == "3G" || tecnologia == "2G" -> bordeAmbar
             else -> bordeNormal
         }
-        pintarIndicador(
-            viewIndicadorTecnologia,
-            when {
-                tecnologia.contains("Sin") || tecnologia.contains("Requiere") -> colorRojoInd
-                tecnologia == "3G" || tecnologia == "2G" -> colorAmbarInd
-                else -> colorOk
-            }
-        )
-
-        pintarIndicador(
-            viewIndicadorDatos,
-            when {
-                !datosActivos -> colorRojoInd
-                datosEnOtraOperadora -> colorAmbarInd
-                else -> colorOk
-            }
-        )
+        // Tarjetas de Tecnología y Datos desactivadas (sus acciones están en el Panel 3): sin línea verde
+        viewIndicadorTecnologia.visibility = View.GONE
+        viewIndicadorDatos.visibility = View.GONE
 
         cardItemSenal.strokeColor = when {
             senal.startsWith("Sin") -> bordeAlerta
@@ -646,6 +654,7 @@ class MainActivity : AppCompatActivity() {
 
         data class FilaPasoUI(
             val tarjeta: LinearLayout,
+            val tvTitulo: TextView,
             val tvBadge: TextView,
             val tvDetalle: TextView,
             val viewDot: View
@@ -713,7 +722,7 @@ class MainActivity : AppCompatActivity() {
                 addView(tvDet)
             }
             contenedorPasos.addView(cardPaso)
-            return FilaPasoUI(cardPaso, tvBadge, tvDet, dot)
+            return FilaPasoUI(cardPaso, tvTit, tvBadge, tvDet, dot)
         }
 
         val paso1 = crearPasoVisual(1, "Túnel VPN y Proxies")
@@ -743,6 +752,7 @@ class MainActivity : AppCompatActivity() {
             p.tarjeta.animate().alpha(1f).setDuration(160L).start()
             p.tarjeta.background = crearPastilla(colorCaja, colorCian, radioDp = 12, grosorBordeDp = 2)
             p.viewDot.background = crearCirculo(colorCian)
+            p.tvTitulo.setTextColor(colorTexto)
             p.tvBadge.text = "ANALIZANDO..."
             p.tvBadge.setTextColor(Color.WHITE)
             p.tvBadge.background = crearPastilla(colorCian, colorCian, radioDp = 8, grosorBordeDp = 0)
@@ -759,6 +769,7 @@ class MainActivity : AppCompatActivity() {
             p.tarjeta.alpha = 1f
             p.tarjeta.background = crearPastilla(bg, bd, radioDp = 12, grosorBordeDp = 1)
             p.viewDot.background = crearCirculo(dotCol)
+            p.tvTitulo.setTextColor(txt)
             p.tvBadge.text = badge
             p.tvBadge.setTextColor(txt)
             p.tvBadge.background = crearPastilla(Color.parseColor("#44FFFFFF"), bd, radioDp = 8)
@@ -783,6 +794,7 @@ class MainActivity : AppCompatActivity() {
                 p.tarjeta.alpha = 0.55f
                 p.tarjeta.background = crearPastilla(colorCaja, colorBorde, radioDp = 12)
                 p.viewDot.background = crearCirculo(colorBorde)
+                p.tvTitulo.setTextColor(colorTexto)
                 p.tvBadge.text = "EN ESPERA"
                 p.tvBadge.setTextColor(colorSubtexto)
                 p.tvBadge.background = crearPastilla(colorSuperficie, colorBorde, radioDp = 8)
@@ -1033,7 +1045,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var panelPrincipal: LinearLayout
     private lateinit var layoutEncabezado: LinearLayout
     private lateinit var layoutContenido: LinearLayout
-    private lateinit var layoutBarraHerramientas: LinearLayout
     private lateinit var layoutCortina: LinearLayout
 
     private lateinit var cardLogoCortina: MaterialCardView
@@ -1060,7 +1071,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ivIconoVelocidad: ImageView
     private lateinit var tvTituloVelocidad: TextView
     private lateinit var tvSubVelocidad: TextView
-    private lateinit var tvPillAccionVelocidad: TextView
 
     private lateinit var viewIndicadorOperador: View
     private lateinit var viewIndicadorSim: View
@@ -1160,6 +1170,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         registrarMonitorRedEnVivo()
+        iniciarRelojEnVivo()
         tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
         if (cortinaFinalizada) {
             layoutCortina.visibility = View.GONE
@@ -1171,6 +1182,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         desregistrarMonitorRedEnVivo()
+        detenerRelojEnVivo()
         detenerPulsosEnVivo()
         if (!cortinaFinalizada) {
             handlerUI.removeCallbacksAndMessages(null)
@@ -1180,6 +1192,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handlerUI.removeCallbacksAndMessages(null)
+        detenerRelojEnVivo()
         detenerPulsosEnVivo()
         super.onDestroy()
     }
@@ -1190,7 +1203,7 @@ class MainActivity : AppCompatActivity() {
         cortinaFinalizada = true
         listOf(
             cardTelemetriaEquipo, cardContenedorAlerta,
-            layoutBarraHerramientas, cardContenedorResultados, cardContenedorAcciones
+            cardContenedorResultados, cardContenedorAcciones
         ).forEach {
             it.animate().cancel()
             it.alpha = 1f
@@ -1248,7 +1261,6 @@ class MainActivity : AppCompatActivity() {
         panelPrincipal = findViewById(R.id.panelPrincipal)
         layoutEncabezado = findViewById(R.id.layoutEncabezado)
         layoutContenido = findViewById(R.id.layoutContenido)
-        layoutBarraHerramientas = findViewById(R.id.layoutBarraHerramientas)
         layoutCortina = findViewById(R.id.layoutCortina)
 
         cardLogoCortina = findViewById(R.id.cardLogoCortina)
@@ -1275,7 +1287,6 @@ class MainActivity : AppCompatActivity() {
         ivIconoVelocidad = findViewById(R.id.ivIconoVelocidad)
         tvTituloVelocidad = findViewById(R.id.tvTituloVelocidad)
         tvSubVelocidad = findViewById(R.id.tvSubVelocidad)
-        tvPillAccionVelocidad = findViewById(R.id.tvPillAccionVelocidad)
 
         cardBtnHomologacion = findViewById(R.id.cardBtnHomologacion)
         ivIconoHomologacion = findViewById(R.id.ivIconoHomologacion)
@@ -1409,11 +1420,7 @@ class MainActivity : AppCompatActivity() {
             grosorBordeDp = 1
         )
 
-        tvPillAccionVelocidad.background = crearBotonDegradado(
-            ContextCompat.getColor(this, R.color.cnt_azul_institucional),
-            ContextCompat.getColor(this, R.color.cnt_celeste_cian),
-            radioDp = 9
-        )
+        // Estilo limpio del botón de velocidad (50% ancho) sin texto extra "MEDIR"
 
         layoutBgBtnActualizar.background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
@@ -1451,9 +1458,11 @@ class MainActivity : AppCompatActivity() {
             grosorBordeDp = 0
         )
         listOf(
-            viewIndicadorOperador, viewIndicadorSim, viewIndicadorTecnologia,
-            viewIndicadorDatos, viewIndicadorSenal, viewIndicadorConexion
+            viewIndicadorOperador, viewIndicadorSim,
+            viewIndicadorSenal, viewIndicadorConexion
         ).forEach { it.background = indicadorInicial.constantState?.newDrawable()?.mutate() ?: indicadorInicial }
+        viewIndicadorTecnologia.visibility = View.GONE
+        viewIndicadorDatos.visibility = View.GONE
 
         ivIconoDispositivo.setImageDrawable(IconoVectorialCntDrawable(TipoIcono.TELEFONO, Color.WHITE))
         ivIconoVelocidad.setImageDrawable(IconoVectorialCntDrawable(TipoIcono.VELOCIMETRO, Color.WHITE))
@@ -1647,14 +1656,14 @@ class MainActivity : AppCompatActivity() {
         }
         cardThumbTema.setCardBackgroundColor(colorThumb)
         ivIconoTema.setImageDrawable(IconoVectorialCntDrawable(iconoObjetivo, colorIconoSwitch))
-        tvEtiquetaTema.text = if (modoOscuroActivo) "LUZ" else "OSC"
+        tvEtiquetaTema.text = if (modoOscuroActivo) "MODO CLARO" else "MODO OSCURO"
     }
 
     private fun configurarAccionesYResortes() {
         listOf(
-            cardToggleTema, cardBtnVelocidad, cardBtnHomologacion,
-            cardItemOperador, cardItemSim, cardItemTecnologia,
-            cardItemDatos, cardItemSenal, cardItemConexion,
+            cardToggleTema, cardBtnVelocidad,
+            cardItemOperador, cardItemSim,
+            cardItemSenal, cardItemConexion,
             cardBtnActualizar, cardBtnAbrirApn, cardBtnRefrescarRed, cardBtnChatea
         ).forEach { instalarEfectoResorte(it) }
 
@@ -1684,15 +1693,11 @@ class MainActivity : AppCompatActivity() {
             mostrarDetalleBandejasSim()
         }
 
-        cardItemTecnologia.setOnClickListener { vista ->
-            vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            mostrarModalTecnologiaRed()
-        }
-
-        cardItemDatos.setOnClickListener { vista ->
-            vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            mostrarModalDatosMoviles()
-        }
+        // Tarjetas de Tecnología y Datos desactivadas (su funcionalidad ya está en los botones de la Parte 3)
+        cardItemTecnologia.isClickable = false
+        cardItemTecnologia.isFocusable = false
+        cardItemDatos.isClickable = false
+        cardItemDatos.isFocusable = false
 
         cardItemSenal.setOnClickListener { vista ->
             vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -1833,19 +1838,9 @@ class MainActivity : AppCompatActivity() {
 
         val tarjetaRaiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dpAPx(18), dpAPx(10), dpAPx(18), dpAPx(16))
-            background = crearPastilla(colorSuperficie, colorBorde, radioDp = 24, grosorBordeDp = 1)
+            setPadding(dpAPx(18), dpAPx(16), dpAPx(18), dpAPx(16))
+            background = crearPastilla(colorSuperficie, colorBorde, radioDp = 22, grosorBordeDp = 1)
         }
-
-        // Indicador superior estilo modal ejecutivo / hoja inferior
-        val barraManija = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dpAPx(40), dpAPx(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dpAPx(12)
-            }
-            background = crearPastilla(colorBorde, colorBorde, radioDp = 3, grosorBordeDp = 0)
-        }
-        tarjetaRaiz.addView(barraManija)
 
         val filaEncabezado = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2099,30 +2094,29 @@ class MainActivity : AppCompatActivity() {
 
         dialogo.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setDimAmount(0.64f)
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            attributes = attributes.apply {
-                y = dpAPx(12)
-            }
+            setDimAmount(0.66f)
+            setGravity(Gravity.CENTER)
             clearFlags(
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
             )
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             setLayout(
-                (resources.displayMetrics.widthPixels * 0.95f).toInt(),
+                (resources.displayMetrics.widthPixels * 0.92f).toInt(),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
 
-        tarjetaRaiz.translationY = dpAPx(70).toFloat()
+        tarjetaRaiz.scaleX = 0.93f
+        tarjetaRaiz.scaleY = 0.93f
         tarjetaRaiz.alpha = 0f
         dialogo.show()
         tarjetaRaiz.animate()
-            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
             .alpha(1f)
-            .setDuration(240L)
-            .setInterpolator(DecelerateInterpolator(1.6f))
+            .setDuration(220L)
+            .setInterpolator(OvershootInterpolator(1.2f))
             .start()
 
         return dialogo
@@ -2137,7 +2131,7 @@ class MainActivity : AppCompatActivity() {
 
         listOf(
             cardTelemetriaEquipo, cardContenedorAlerta,
-            layoutBarraHerramientas, cardContenedorResultados, cardContenedorAcciones
+            cardContenedorResultados, cardContenedorAcciones
         ).forEach {
             it.alpha = 0f
             it.translationY = dpAPx(16).toFloat()
@@ -2172,7 +2166,7 @@ class MainActivity : AppCompatActivity() {
                 viewProgresoCortina.pivotX = 0f
                 viewProgresoCortina.animate()
                     .scaleX(1f)
-                    .setDuration(520L)
+                    .setDuration(1520L)
                     .setInterpolator(DecelerateInterpolator())
                     .start()
             }
@@ -2194,18 +2188,18 @@ class MainActivity : AppCompatActivity() {
                     window.navigationBarColor = fondoActual
                     animarEntradaCascada()
                     iniciarPulsosEnVivo()
+                    iniciarRelojEnVivo()
                     registrarMonitorRedEnVivo()
                     iniciarFlujoDiagnostico(forzarSolicitud = false, animarTarjetas = false)
                 }
                 .start()
-        }, 750L)
+        }, 1750L)
     }
 
     private fun animarEntradaCascada() {
         val bloques = listOf(
             cardTelemetriaEquipo,
             cardContenedorAlerta,
-            layoutBarraHerramientas,
             cardContenedorResultados,
             cardContenedorAcciones
         )
@@ -2632,8 +2626,9 @@ class MainActivity : AppCompatActivity() {
             icono = TipoIcono.RED,
             filasDatos = filas,
             botones = listOf(
-                AccionModal("Refrescar Antena (Modo Avión)", EstiloBotonModal.ACENTO_CIAN) {
-                    mostrarModalRefrescarRed()
+                AccionModal("Abrir Modo Avión (Refrescar Antena)", EstiloBotonModal.ACENTO_CIAN) {
+                    Toast.makeText(this, "Activa Modo Avión 10 segundos y desactívalo", Toast.LENGTH_LONG).show()
+                    abrirAjustesSeguros(Settings.ACTION_AIRPLANE_MODE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
                 },
                 AccionModal("Entendido", EstiloBotonModal.NEUTRO_CERRAR)
             )
@@ -2719,8 +2714,9 @@ class MainActivity : AppCompatActivity() {
                         Settings.ACTION_DATA_ROAMING_SETTINGS
                     )
                 },
-                AccionModal("Refrescar Antena (Modo Avión)", EstiloBotonModal.ACENTO_CIAN) {
-                    mostrarModalRefrescarRed()
+                AccionModal("Abrir Modo Avión (Refrescar Antena)", EstiloBotonModal.ACENTO_CIAN) {
+                    Toast.makeText(this, "Activa Modo Avión 10 segundos y desactívalo", Toast.LENGTH_LONG).show()
+                    abrirAjustesSeguros(Settings.ACTION_AIRPLANE_MODE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
                 },
                 AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
             )
@@ -3175,18 +3171,9 @@ class MainActivity : AppCompatActivity() {
 
         val contenedorRaiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dpAPx(16), dpAPx(10), dpAPx(16), dpAPx(14))
-            background = crearPastilla(colorSuperficie, colorBorde, radioDp = 24)
+            setPadding(dpAPx(16), dpAPx(14), dpAPx(16), dpAPx(14))
+            background = crearPastilla(colorSuperficie, colorBorde, radioDp = 22)
         }
-
-        val manijaTop = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dpAPx(40), dpAPx(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dpAPx(10)
-            }
-            background = crearPastilla(colorBorde, colorBorde, radioDp = 3, grosorBordeDp = 0)
-        }
-        contenedorRaiz.addView(manijaTop)
 
         // Encabezado ejecutivo del velocímetro
         val headerRow = LinearLayout(this).apply {
@@ -3497,10 +3484,9 @@ class MainActivity : AppCompatActivity() {
         dialogo.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setDimAmount(0.66f)
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            attributes = attributes.apply { y = dpAPx(12) }
+            setGravity(Gravity.CENTER)
             setLayout(
-                (resources.displayMetrics.widthPixels * 0.95f).toInt(),
+                (resources.displayMetrics.widthPixels * 0.93f).toInt(),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
@@ -3628,13 +3614,14 @@ class MainActivity : AppCompatActivity() {
             limpiarEstadoVelocimetro()
         }
 
-        contenedorRaiz.translationY = dpAPx(70).toFloat()
+        contenedorRaiz.scaleX = 0.93f
+        contenedorRaiz.scaleY = 0.93f
         contenedorRaiz.alpha = 0f
         dialogo.show()
         contenedorRaiz.animate()
-            .translationY(0f).alpha(1f)
-            .setDuration(240L)
-            .setInterpolator(DecelerateInterpolator(1.6f))
+            .scaleX(1f).scaleY(1f).alpha(1f)
+            .setDuration(220L)
+            .setInterpolator(OvershootInterpolator(1.2f))
             .start()
 
         lanzarPruebaReal()
