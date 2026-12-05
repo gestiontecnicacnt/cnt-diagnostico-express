@@ -19,18 +19,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Mantener firma institucional CNT
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/cnt-release.keystore
-          key: cnt-release-keystore-v1
-
-      - name: Generar certificado de firma si no existe
+      - name: Configurar firma institucional fija CNT
         run: |
-          if [ ! -f ~/.android/cnt-release.keystore ]; then
-            mkdir -p ~/.android
-            keytool -genkeypair -v -keystore ~/.android/cnt-release.keystore -alias cnt_express -keyalg RSA -keysize 2048 -validity 10000 -storepass cnt2026ep -keypass cnt2026ep -dname "CN=CNT EP, OU=Gestion Tecnica, O=CNT EP, L=Quito, ST=Pichincha, C=EC"
-          fi
+          mkdir -p ~/.android
+          cat << 'EOF' | tr -d '\n' | base64 -d > ~/.android/cnt-release.keystore
+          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
+          EOF
 
       - name: Configurar Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
@@ -38,10 +32,12 @@ jobs:
           gradle-version: '8.7'
 
       - name: Compilar APK Release Firmado
-        run: gradle assembleRelease
+        run: |
+          gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/CNT-Configuracion-Express-v${{ github.run_number }}.apk
 
       - name: Subir APK generado
         uses: actions/upload-artifact@v4
         with:
           name: CNT-Diagnostico-Express-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/release/CNT-Configuracion-Express-v${{ github.run_number }}.apk
