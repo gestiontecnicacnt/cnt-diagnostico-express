@@ -11,23 +11,13 @@ android {
         applicationId = "ec.gob.cnt.diagnosticoexpress"
         minSdk = 24
         targetSdk = 35
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 10
-        versionName = "2.0.0"
-    }
-
-    signingConfigs {
-        create("release") {
-            storeFile = file("${System.getProperty("user.home")}/.android/cnt-release.keystore")
-            storePassword = "cnt2026ep"
-            keyAlias = "cnt_express"
-            keyPassword = "cnt2026ep"
-        }
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 5
+        versionName = "1.4.0"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
         }
     }
 
