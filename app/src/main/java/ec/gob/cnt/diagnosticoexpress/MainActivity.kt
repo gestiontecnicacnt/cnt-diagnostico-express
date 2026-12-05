@@ -383,6 +383,16 @@ class MainActivity : AppCompatActivity() {
         tvTituloHomologacion = findViewById(R.id.tvTituloHomologacion)
         tvSubHomologacion = findViewById(R.id.tvSubHomologacion)
 
+        // Desactivar temporalmente el botón de Homologación sin modificar la lógica interna
+        cardBtnHomologacion.visibility = View.GONE
+        cardBtnHomologacion.isEnabled = false
+        layoutBarraHerramientas.weightSum = 1f
+        (cardBtnVelocidad.layoutParams as? LinearLayout.LayoutParams)?.apply {
+            width = ViewGroup.LayoutParams.MATCH_PARENT
+            weight = 1f
+            marginEnd = 0
+        }
+
         // Ocultar bloque de Homologación y expandir Mide tu Velocidad a ancho completo
         cardBtnHomologacion.visibility = View.GONE
         layoutBarraHerramientas.weightSum = 1f
