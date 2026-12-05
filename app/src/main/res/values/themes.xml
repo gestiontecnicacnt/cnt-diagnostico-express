@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CNTExpress" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/cnt_azul_profundo</item>
+        <item name="android:statusBarColor">@color/cnt_azul_noche</item>
+        <item name="android:navigationBarColor">@color/cnt_azul_profundo</item>
+    </style>
+</resources>
