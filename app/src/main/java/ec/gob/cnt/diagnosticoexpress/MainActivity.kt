@@ -160,6 +160,640 @@ class MainActivity : AppCompatActivity() {
     private var bitmapRobotCache: Bitmap? = null
     private var animPulsoHeader: ObjectAnimator? = null
     private var animPulsoAlerta: ObjectAnimator? = null
+    private enum class NivelSemaforo {
+        VERDE_OPERATIVO, AMBAR_PREVENTIVO, ROJO_ALERTA
+    }
+
+    private data class DiagnosticoEnlaceRed(
+        val wifiActivo: Boolean,
+        val celularActivo: Boolean,
+        val vpnActiva: Boolean,
+        val interfazVpn: String,
+        val dnsPrivadoActivo: Boolean,
+        val servidorDnsPrivado: String,
+        val portalCautivo: Boolean,
+        val tieneCapacidadInternet: Boolean,
+        val internetValidado: Boolean,
+        val bandaWifiCorta: String,
+        val rssiDbm: Int,
+        val linkSpeedMbps: Int
+    )
+
+    private var callbackRedRegistrado = false
+    private var accionCajaEstadoActual: (() -> Unit)? = null
+
+    private val runnableRefrescoAutomatico = Runnable {
+        if (!isFinishing && !isDestroyed && cortinaFinalizada) {
+            ejecutarDiagnostico(animarTarjetas = false)
+        }
+    }
+
+    private val callbackRedEnVivo = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            programarRefrescoAutomatico()
+        }
+
+        override fun onLost(network: android.net.Network) {
+            programarRefrescoAutomatico()
+        }
+
+        override fun onCapabilitiesChanged(
+            network: android.net.Network,
+            networkCapabilities: NetworkCapabilities
+        ) {
+            programarRefrescoAutomatico()
+        }
+
+        override fun onLinkPropertiesChanged(
+            network: android.net.Network,
+            linkProperties: android.net.LinkProperties
+        ) {
+            programarRefrescoAutomatico()
+        }
+    }
+
+    private fun programarRefrescoAutomatico() {
+        handlerUI.removeCallbacks(runnableRefrescoAutomatico)
+        handlerUI.postDelayed(runnableRefrescoAutomatico, 250L)
+    }
+
+    private fun registrarMonitorRedEnVivo() {
+        if (callbackRedRegistrado) return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.registerDefaultNetworkCallback(callbackRedEnVivo)
+            callbackRedRegistrado = true
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun desregistrarMonitorRedEnVivo() {
+        handlerUI.removeCallbacks(runnableRefrescoAutomatico)
+        if (!callbackRedRegistrado) return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.unregisterNetworkCallback(callbackRedEnVivo)
+        } catch (_: Throwable) {
+        } finally {
+            callbackRedRegistrado = false
+        }
+    }
+
+    private fun detectarSaludEnlaceRed(cm: ConnectivityManager): DiagnosticoEnlaceRed {
+        val redActiva = cm.activeNetwork
+        val capActiva = if (redActiva != null) cm.getNetworkCapabilities(redActiva) else null
+        val linkActivo = if (redActiva != null) cm.getLinkProperties(redActiva) else null
+
+        var vpn = capActiva?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        var nombreTunel = linkActivo?.interfaceName.orEmpty()
+        var wifi = capActiva?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        var celular = capActiva?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+
+        try {
+            @Suppress("DEPRECATION")
+            val redes = cm.allNetworks
+            for (red in redes) {
+                val c = cm.getNetworkCapabilities(red) ?: continue
+                if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    vpn = true
+                    if (nombreTunel.isBlank()) {
+                        nombreTunel = cm.getLinkProperties(red)?.interfaceName.orEmpty()
+                    }
+                }
+                if (vpn && !wifi && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    wifi = true
+                }
+                if (vpn && !celular && c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                    celular = true
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        var dnsPersonalizado = false
+        var hostDns = ""
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && linkActivo != null) {
+            try {
+                val servidorLink = linkActivo.privateDnsServerName.orEmpty().trim()
+                if (servidorLink.isNotEmpty()) {
+                    dnsPersonalizado = true
+                    hostDns = servidorLink
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        if (!dnsPersonalizado) {
+            try {
+                val modoDns = Settings.Global.getString(contentResolver, "private_dns_mode").orEmpty()
+                if (modoDns.equals("hostname", ignoreCase = true)) {
+                    dnsPersonalizado = true
+                    hostDns = Settings.Global.getString(contentResolver, "private_dns_specifier")
+                        .orEmpty().trim().ifBlank { "DNS manual configurado" }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        val portal = capActiva?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true
+        val tieneInternet = capActiva?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        val validado = capActiva?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+
+        var rssi = -127
+        var linkMbps = -1
+        var bandaCorta = ""
+        if (wifi) {
+            var wInfo: WifiInfo? = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                wInfo = capActiva?.transportInfo as? WifiInfo
+            }
+            if (wInfo == null) {
+                try {
+                    val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                    @Suppress("DEPRECATION")
+                    wInfo = wm?.connectionInfo
+                } catch (_: Throwable) {
+                }
+            }
+            val freq = wInfo?.frequency ?: -1
+            rssi = wInfo?.rssi ?: -127
+            linkMbps = wInfo?.linkSpeed ?: -1
+            bandaCorta = when {
+                freq >= 5925 -> "6 GHz"
+                freq >= 4900 -> "5 GHz"
+                freq in 2400..2500 -> "2.4 GHz"
+                else -> ""
+            }
+        }
+
+        return DiagnosticoEnlaceRed(
+            wifiActivo = wifi,
+            celularActivo = celular,
+            vpnActiva = vpn,
+            interfazVpn = nombreTunel,
+            dnsPrivadoActivo = dnsPersonalizado,
+            servidorDnsPrivado = hostDns,
+            portalCautivo = portal,
+            tieneCapacidadInternet = tieneInternet,
+            internetValidado = validado,
+            bandaWifiCorta = bandaCorta,
+            rssiDbm = rssi,
+            linkSpeedMbps = linkMbps
+        )
+    }
+
+    private fun actualizarSemaforoEstado(
+        mensaje: String,
+        etiqueta: String,
+        nivel: NivelSemaforo,
+        accionAlTocar: () -> Unit
+    ) {
+        val colorFondo: Int
+        val colorBorde: Int
+        val colorTexto: Int
+        val colorPulso: Int
+
+        when (nivel) {
+            NivelSemaforo.VERDE_OPERATIVO -> {
+                colorFondo = ContextCompat.getColor(this, R.color.cnt_verde_suave)
+                colorBorde = ContextCompat.getColor(this, R.color.cnt_verde_borde)
+                colorTexto = ContextCompat.getColor(this, R.color.cnt_verde_texto)
+                colorPulso = ContextCompat.getColor(this, R.color.cnt_verde_whatsapp)
+            }
+            NivelSemaforo.AMBAR_PREVENTIVO -> {
+                colorFondo = Color.parseColor("#FEF3C7")
+                colorBorde = Color.parseColor("#F59E0B")
+                colorTexto = Color.parseColor("#92400E")
+                colorPulso = Color.parseColor("#D97706")
+            }
+            NivelSemaforo.ROJO_ALERTA -> {
+                colorFondo = ContextCompat.getColor(this, R.color.cnt_rojo_pastel)
+                colorBorde = ContextCompat.getColor(this, R.color.cnt_rojo_borde)
+                colorTexto = ContextCompat.getColor(this, R.color.cnt_rojo_texto)
+                colorPulso = ContextCompat.getColor(this, R.color.cnt_rojo_pulso)
+            }
+        }
+
+        accionCajaEstadoActual = accionAlTocar
+        cvCajaEstadoApn.setCardBackgroundColor(colorFondo)
+        cvCajaEstadoApn.strokeColor = colorBorde
+        tvDiagnosticoApn.setTextColor(colorTexto)
+        tvDiagnosticoApn.text = mensaje
+        viewPulsoAlerta.background = crearCirculo(colorPulso)
+
+        tvBadgeEstadoGlobal.text = etiqueta
+        tvBadgeEstadoGlobal.setTextColor(colorTexto)
+        tvBadgeEstadoGlobal.background = crearPastilla(colorFondo, colorBorde, radioDp = 10)
+    }
+
+    private fun evaluarSaludAvanzadaYSemaforo(
+        connectivityManager: ConnectivityManager,
+        simEfectivaLista: Boolean,
+        hayAlgunChipCnt: Boolean,
+        datosEnOtraOperadora: Boolean,
+        chipCnt: InfoBandejaSim?,
+        chipDatos: InfoBandejaSim?,
+        datosActivos: Boolean,
+        tecnologia: String,
+        senal: String
+    ) {
+        val horaViva = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+        tvEstadoEscaneoHeader.text = "AUTO • $horaViva"
+
+        val diag = detectarSaludEnlaceRed(connectivityManager)
+        val hayFiltroOculto = diag.vpnActiva || diag.dnsPrivadoActivo
+        val nombreFiltro = when {
+            diag.vpnActiva && diag.dnsPrivadoActivo -> "VPN + DNS Privado"
+            diag.vpnActiva -> "VPN activa"
+            diag.dnsPrivadoActivo -> "DNS Privado (${diag.servidorDnsPrivado})"
+            else -> ""
+        }
+
+        if (diag.wifiActivo) {
+            val sufijoBanda = if (diag.bandaWifiCorta.isNotEmpty()) " ${diag.bandaWifiCorta}" else ""
+            tvConexionActiva.text = if (diag.vpnActiva) "Wi-Fi + VPN" else "Wi-Fi$sufijoBanda"
+            tvSubConexion.text = when {
+                diag.portalCautivo -> "Pide login • Toca revisar"
+                !diag.internetValidado -> "Sin salida • Toca revisar"
+                diag.rssiDbm in -115..-73 -> "Señal débil (${diag.rssiDbm} dBm)"
+                diag.rssiDbm in -72..-15 -> "Señal ${diag.rssiDbm} dBm • Toca panel"
+                else -> "Toca para apagar Wi-Fi"
+            }
+        } else if (diag.celularActivo) {
+            tvConexionActiva.text = if (diag.vpnActiva) "Datos + VPN" else "Datos Móviles"
+            tvSubConexion.text = if (diag.internetValidado) "Internet OK • Toca panel" else "Sin salida • Toca panel"
+        } else {
+            tvConexionActiva.text = if (diag.vpnActiva) "VPN sin red" else "Sin conexión"
+            tvSubConexion.text = "Sin red • Toca activar"
+        }
+
+        val bordeNormal = ContextCompat.getColor(
+            this, if (modoOscuroActivo) R.color.cnt_oscuro_borde else R.color.cnt_borde_tarjeta
+        )
+        val bordeAmbar = Color.parseColor("#F59E0B")
+        val bordeAlerta = ContextCompat.getColor(this, R.color.cnt_rojo_borde)
+
+        cardItemTecnologia.strokeColor = when {
+            tecnologia.contains("Sin") || tecnologia.contains("Requiere") -> bordeAlerta
+            tecnologia == "3G" || tecnologia == "2G" -> bordeAmbar
+            else -> bordeNormal
+        }
+        cardItemSenal.strokeColor = when {
+            senal.startsWith("Sin") -> bordeAlerta
+            senal.startsWith("Baja") -> bordeAmbar
+            else -> bordeNormal
+        }
+        cardItemConexion.strokeColor = when {
+            (!diag.wifiActivo && !diag.celularActivo) || diag.portalCautivo -> bordeAlerta
+            diag.wifiActivo && !diag.internetValidado -> bordeAlerta
+            hayFiltroOculto -> bordeAmbar
+            diag.wifiActivo && (diag.bandaWifiCorta == "2.4 GHz" || diag.rssiDbm in -115..-73) -> bordeAmbar
+            else -> bordeNormal
+        }
+
+        when {
+            !simEfectivaLista -> actualizarSemaforoEstado(
+                mensaje = "Falta SIM / eSIM: No se detecta chip activo. Toca aquí para revisar tus bandejas.",
+                etiqueta = "REVISAR SIM",
+                nivel = NivelSemaforo.ROJO_ALERTA
+            ) { mostrarDetalleBandejasSim() }
+
+            !hayAlgunChipCnt -> actualizarSemaforoEstado(
+                mensaje = "Sin línea CNT detectada: Las bandejas activas no registran red CNT EP (74002). Toca para ver detalle.",
+                etiqueta = "OTRA RED",
+                nivel = NivelSemaforo.ROJO_ALERTA
+            ) { mostrarDetalleBandejasSim() }
+
+            datosEnOtraOperadora && chipCnt != null && chipDatos != null -> {
+                val ubicacionCnt = if (chipCnt.esEsim) "eSIM" else "Bandeja ${chipCnt.numeroBandeja}"
+                actualizarSemaforoEstado(
+                    mensaje = "Datos en otra operadora: CNT está en $ubicacionCnt, pero navegas con ${chipDatos.operadora}. Toca para cambiar.",
+                    etiqueta = "CAMBIAR SIM",
+                    nivel = NivelSemaforo.AMBAR_PREVENTIVO
+                ) { mostrarDetalleBandejasSim() }
+            }
+
+            diag.wifiActivo && diag.portalCautivo -> actualizarSemaforoEstado(
+                mensaje = "Wi-Fi bloqueado por inicio de sesión (Portal Cautivo). Toca aquí para revisar enlace o usar Datos CNT.",
+                etiqueta = "LOGIN WI-FI",
+                nivel = NivelSemaforo.ROJO_ALERTA
+            ) { mostrarModalSaludEnlaceYBloqueos() }
+
+            diag.wifiActivo && !diag.internetValidado -> {
+                val msgWifiCaido = if (hayFiltroOculto) {
+                    "Sin salida a Internet con $nombreFiltro: Puede estar bloqueando tu navegación. Toca aquí para diagnosticar."
+                } else {
+                    "Conectado al router Wi-Fi pero sin salida a Internet. Toca aquí para chequeo express o pasar a Datos CNT."
+                }
+                actualizarSemaforoEstado(
+                    mensaje = msgWifiCaido,
+                    etiqueta = if (hayFiltroOculto) "BLOQUEO VPN/DNS" else "WI-FI SIN SALIDA",
+                    nivel = NivelSemaforo.ROJO_ALERTA
+                ) { mostrarModalSaludEnlaceYBloqueos() }
+            }
+
+            diag.wifiActivo && diag.internetValidado -> {
+                val wifiLimitado = diag.bandaWifiCorta == "2.4 GHz" || diag.rssiDbm in -115..-73
+                val msgWifiOk = when {
+                    hayFiltroOculto -> "Wi-Fi activo con $nombreFiltro: Toca aquí para Chequeo Express (DNS/Llamadas) o revisar bloqueos."
+                    wifiLimitado -> {
+                        val detalleWifi = if (diag.rssiDbm in -115..-15) {
+                            "${diag.bandaWifiCorta.ifBlank { "Wi-Fi" }} (${diag.rssiDbm} dBm)"
+                        } else {
+                            diag.bandaWifiCorta.ifBlank { "Wi-Fi" }
+                        }
+                        "Conectado en $detalleWifi: Banda o señal limitada (prefiere 5 GHz). Toca aquí para Chequeo Express o probar Datos CNT."
+                    }
+                    else -> "Wi-Fi ${diag.bandaWifiCorta.ifBlank { "óptimo" }} operativo: Toca aquí para Chequeo Express (DNS/Llamadas) o apagar Wi-Fi para probar APN."
+                }
+                actualizarSemaforoEstado(
+                    mensaje = msgWifiOk,
+                    etiqueta = if (hayFiltroOculto) "VPN / DNS ACTIVO" else "EN WI-FI • TOCA +",
+                    nivel = NivelSemaforo.AMBAR_PREVENTIVO
+                ) { mostrarModalSaludEnlaceYBloqueos() }
+            }
+
+            !datosActivos -> actualizarSemaforoEstado(
+                mensaje = "Datos Móviles apagados: Toca aquí para encenderlos y validar automáticamente tu red CNT.",
+                etiqueta = "DATOS APAGADOS",
+                nivel = NivelSemaforo.ROJO_ALERTA
+            ) { abrirAjustesDatosMoviles() }
+
+            diag.celularActivo && diag.internetValidado -> {
+                val tipoLinea = if (chipCnt?.esEsim == true) "eSIM" else "SIM"
+                val degradado = senal.startsWith("Baja") || tecnologia == "3G" || tecnologia == "2G"
+                if (hayFiltroOculto || degradado) {
+                    val motivo = when {
+                        hayFiltroOculto -> nombreFiltro
+                        senal.startsWith("Baja") -> "cobertura baja ($senal)"
+                        else -> "red $tecnologia"
+                    }
+                    actualizarSemaforoEstado(
+                        mensaje = "$tipoLinea CNT conectada con aviso preventivo ($motivo). Toca aquí para Chequeo Express de estabilidad.",
+                        etiqueta = "PREVENTIVO • TOCA +",
+                        nivel = NivelSemaforo.AMBAR_PREVENTIVO
+                    ) { mostrarModalSaludEnlaceYBloqueos() }
+                } else {
+                    actualizarSemaforoEstado(
+                        mensaje = "Configuración operativa: $tipoLinea CNT en $tecnologia verificada. Toca aquí para Chequeo Express (DNS y Llamadas).",
+                        etiqueta = "OPERATIVO ✓",
+                        nivel = NivelSemaforo.VERDE_OPERATIVO
+                    ) { mostrarModalSaludEnlaceYBloqueos() }
+                }
+            }
+
+            else -> {
+                if (hayFiltroOculto) {
+                    actualizarSemaforoEstado(
+                        mensaje = "Datos sin salida a Internet: Se detectó $nombreFiltro que puede impedir la conexión. Toca aquí para revisar.",
+                        etiqueta = "REVISAR VPN/DNS",
+                        nivel = NivelSemaforo.ROJO_ALERTA
+                    ) { mostrarModalSaludEnlaceYBloqueos() }
+                } else {
+                    actualizarSemaforoEstado(
+                        mensaje = "Falta configurar APN: Datos encendidos sin salida verificada. Toca aquí para aplicar $APN_CNT.",
+                        etiqueta = "REVISAR APN",
+                        nivel = NivelSemaforo.ROJO_ALERTA
+                    ) { mostrarAsistenteApnCorporativo() }
+                }
+            }
+        }
+    }
+
+    private fun mostrarModalSaludEnlaceYBloqueos() {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val diag = detectarSaludEnlaceRed(cm)
+        val esOscuro = modoOscuroActivo
+
+        val colorCaja = ContextCompat.getColor(
+            this, if (esOscuro) R.color.cnt_oscuro_caja else R.color.cnt_gris_caja
+        )
+        val colorBorde = ContextCompat.getColor(
+            this, if (esOscuro) R.color.cnt_oscuro_borde else R.color.cnt_borde_tarjeta
+        )
+        val colorTexto = ContextCompat.getColor(
+            this, if (esOscuro) R.color.cnt_oscuro_texto else R.color.cnt_texto_principal
+        )
+        val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
+
+        val filas = mutableListOf<FilaDatoModal>()
+
+        val textoVpn = if (diag.vpnActiva) {
+            val tun = if (diag.interfazVpn.isNotBlank()) " (${diag.interfazVpn})" else ""
+            "VPN Activa detectada$tun — Puede reducir velocidad o bloquear portales nacionales."
+        } else {
+            "Sin VPN activa — Tráfico directo sin intermediarios ✓"
+        }
+        filas.add(
+            FilaDatoModal(
+                etiqueta = "Túnel VPN",
+                valor = textoVpn,
+                esExito = !diag.vpnActiva,
+                esAlerta = diag.vpnActiva && !diag.internetValidado
+            )
+        )
+
+        val textoDns = if (diag.dnsPrivadoActivo) {
+            "DNS Personalizado activo: ${diag.servidorDnsPrivado}\nSi ciertas apps o páginas no abren, cámbialo a Automático."
+        } else {
+            "DNS Automático del operador — Sin bloqueadores externos ✓"
+        }
+        filas.add(
+            FilaDatoModal(
+                etiqueta = "DNS Privado / Filtros",
+                valor = textoDns,
+                esExito = !diag.dnsPrivadoActivo,
+                esAlerta = diag.dnsPrivadoActivo && !diag.internetValidado
+            )
+        )
+
+        if (diag.wifiActivo) {
+            val calificacionWifi = when {
+                diag.portalCautivo -> "Portal Cautivo: el router exige iniciar sesión en navegador."
+                !diag.internetValidado -> "Conectado al Wi-Fi local, pero sin salida WAN a Internet."
+                diag.bandaWifiCorta == "2.4 GHz" -> "Banda 2.4 GHz (${diag.rssiDbm} dBm): mayor alcance pero menor velocidad por interferencia. Prefiere 5 GHz."
+                diag.rssiDbm in -115..-73 -> "Banda ${diag.bandaWifiCorta.ifBlank { "Wi-Fi" }} con señal débil (${diag.rssiDbm} dBm). Acércate al router."
+                else -> "Banda ${diag.bandaWifiCorta.ifBlank { "Wi-Fi" }} óptima (${diag.rssiDbm} dBm • Enlace ${diag.linkSpeedMbps} Mbps) ✓"
+            }
+            filas.add(
+                FilaDatoModal(
+                    etiqueta = "Diagnóstico de Red Wi-Fi",
+                    valor = calificacionWifi,
+                    esExito = diag.internetValidado && diag.bandaWifiCorta != "2.4 GHz" && diag.rssiDbm > -73,
+                    esAlerta = !diag.internetValidado || diag.portalCautivo
+                )
+            )
+        } else {
+            filas.add(
+                FilaDatoModal(
+                    etiqueta = "Diagnóstico de Enlace Móvil",
+                    valor = "${tvOperador.text} • ${tvTecnologiaRed.text} • Señal ${tvCalidadSenal.text}",
+                    esExito = diag.internetValidado,
+                    esAlerta = !diag.internetValidado
+                )
+            )
+        }
+
+        val cajaTestVivo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dpAPx(12), dpAPx(10), dpAPx(12), dpAPx(10))
+            background = crearPastilla(colorCaja, colorCian, radioDp = 12)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpAPx(2) }
+        }
+        val tvTituloTest = TextView(this).apply {
+            text = "CHEQUEO EXPRESS DNS Y LLAMADAS (SIN GASTAR MEGAS)"
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(colorCian)
+        }
+        val tvResultadoTest = TextView(this).apply {
+            text = "Probando resolución DNS (cnt.gob.ec / google.com) y Jitter..."
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(colorTexto)
+            setPadding(0, dpAPx(4), 0, 0)
+        }
+        cajaTestVivo.addView(tvTituloTest)
+        cajaTestVivo.addView(tvResultadoTest)
+
+        val cancelado = AtomicBoolean(false)
+
+        fun ejecutarMicroPruebaExpress() {
+            tvResultadoTest.setTextColor(colorTexto)
+            tvResultadoTest.text = "Midiendo DNS y estabilidad de voz/video (1.5 s)..."
+            cajaTestVivo.background = crearPastilla(colorCaja, colorCian, radioDp = 12)
+
+            ejecutorRed.execute {
+                var dnsMs = -1L
+                try {
+                    val tDns = SystemClock.elapsedRealtime()
+                    InetAddress.getByName("www.cnt.gob.ec")
+                    InetAddress.getByName("www.google.com")
+                    dnsMs = (SystemClock.elapsedRealtime() - tDns).coerceAtLeast(1L)
+                } catch (_: Throwable) {
+                }
+
+                val rtts = mutableListOf<Long>()
+                if (!cancelado.get()) {
+                    repeat(4) {
+                        if (cancelado.get()) return@repeat
+                        try {
+                            val t0 = SystemClock.elapsedRealtime()
+                            val conn = (URL("https://connectivitycheck.gstatic.com/generate_204?n=${System.nanoTime()}")
+                                .openConnection() as HttpURLConnection).apply {
+                                requestMethod = "GET"
+                                connectTimeout = 2000
+                                readTimeout = 2000
+                                useCaches = false
+                            }
+                            val code = conn.responseCode
+                            conn.inputStream?.close()
+                            val dt = SystemClock.elapsedRealtime() - t0
+                            if (code in 200..299 && dt > 0) {
+                                rtts.add(dt)
+                            }
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+
+                if (cancelado.get()) return@execute
+
+                val pingProm = if (rtts.isNotEmpty()) rtts.average().toInt() else -1
+                val jitterMs = if (rtts.size >= 2) {
+                    var sumaDiff = 0L
+                    for (i in 1 until rtts.size) {
+                        sumaDiff += kotlin.math.abs(rtts[i] - rtts[i - 1])
+                    }
+                    (sumaDiff / (rtts.size - 1)).toInt()
+                } else {
+                    0
+                }
+
+                handlerUI.post {
+                    if (cancelado.get()) return@post
+                    when {
+                        dnsMs > 0 && pingProm in 1..150 && jitterMs <= 35 -> {
+                            val fVerde = ContextCompat.getColor(this, R.color.cnt_verde_suave)
+                            val bVerde = ContextCompat.getColor(this, R.color.cnt_verde_borde)
+                            val tVerde = ContextCompat.getColor(this, R.color.cnt_verde_texto)
+                            cajaTestVivo.background = crearPastilla(fVerde, bVerde, radioDp = 12)
+                            tvTituloTest.setTextColor(tVerde)
+                            tvResultadoTest.setTextColor(tVerde)
+                            tvResultadoTest.text = "DNS OK (${dnsMs} ms) • Latencia ${pingProm} ms • Jitter ${jitterMs} ms\nEstable para llamadas WhatsApp, VoLTE y navegación ✓"
+                        }
+                        dnsMs > 0 && pingProm > 0 -> {
+                            cajaTestVivo.background = crearPastilla(
+                                Color.parseColor("#FEF3C7"),
+                                Color.parseColor("#F59E0B"),
+                                radioDp = 12
+                            )
+                            tvTituloTest.setTextColor(Color.parseColor("#92400E"))
+                            tvResultadoTest.setTextColor(Color.parseColor("#92400E"))
+                            tvResultadoTest.text = "DNS OK (${dnsMs} ms) • Latencia ${pingProm} ms • Jitter ${jitterMs} ms\nHay fluctuación: las videollamadas pueden presentar cortes."
+                        }
+                        else -> {
+                            val fRojo = ContextCompat.getColor(this, R.color.cnt_rojo_pastel)
+                            val bRojo = ContextCompat.getColor(this, R.color.cnt_rojo_borde)
+                            val tRojo = ContextCompat.getColor(this, R.color.cnt_rojo_texto)
+                            cajaTestVivo.background = crearPastilla(fRojo, bRojo, radioDp = 12)
+                            tvTituloTest.setTextColor(tRojo)
+                            tvResultadoTest.setTextColor(tRojo)
+                            val causa = if (dnsMs <= 0) "Fallo al resolver dominios (DNS)" else "Sin respuesta de salida HTTP"
+                            tvResultadoTest.text = "$causa.\nRevisa DNS Privado, VPN, APN o reinicia el enlace."
+                        }
+                    }
+                }
+            }
+        }
+
+        val botones = mutableListOf<AccionModal>()
+        if (diag.vpnActiva) {
+            botones.add(
+                AccionModal("Revisar / Desactivar VPN", EstiloBotonModal.PRIMARIO_AZUL) {
+                    abrirAjustesSeguros(Settings.ACTION_VPN_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+                }
+            )
+        }
+        if (diag.dnsPrivadoActivo) {
+            botones.add(
+                AccionModal("Ajustar DNS Privado (Redes)", EstiloBotonModal.PRIMARIO_AZUL) {
+                    abrirAjustesSeguros(Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS)
+                }
+            )
+        }
+        if (diag.wifiActivo) {
+            botones.add(
+                AccionModal("Apagar Wi-Fi (Probar Datos CNT)", EstiloBotonModal.ACENTO_CIAN) {
+                    abrirPanelFlotanteInternet()
+                }
+            )
+        }
+        botones.add(
+            AccionModal("Repetir Chequeo Express (1.5 s)", EstiloBotonModal.SECUNDARIO_BORDE, cerrarAlTocar = false) {
+                ejecutarMicroPruebaExpress()
+            }
+        )
+        botones.add(
+            AccionModal("Abrir Medidor de Velocidad Completo", EstiloBotonModal.SECUNDARIO_BORDE) {
+                mostrarModalVelocimetro()
+            }
+        )
+        botones.add(AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR))
+
+        val dialogo = mostrarModalCorporativo(
+            insignia = "SALUD DE ENLACE Y BLOQUEOS • CNT EP",
+            titulo = "Revisión Express de Navegación",
+            icono = TipoIcono.ESCUDO,
+            filasDatos = filas,
+            vistaExtra = cajaTestVivo,
+            botones = botones
+        )
+        dialogo.setOnDismissListener { cancelado.set(true) }
+        ejecutarMicroPruebaExpress()
+    }
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var panelPrincipal: LinearLayout
@@ -272,6 +906,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        registrarMonitorRedEnVivo()
         tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
         if (cortinaFinalizada) {
             layoutCortina.visibility = View.GONE
@@ -282,6 +917,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        desregistrarMonitorRedEnVivo()
         detenerPulsosEnVivo()
         if (!cortinaFinalizada) {
             handlerUI.removeCallbacksAndMessages(null)
@@ -760,6 +1396,17 @@ class MainActivity : AppCompatActivity() {
             abrirChatbotNevaIntegrado()
         }
 
+        instalarEfectoResorte(cvCajaEstadoApn)
+        cvCajaEstadoApn.setOnClickListener { vista ->
+            vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            val accion = accionCajaEstadoActual
+            if (accion != null) {
+                accion.invoke()
+            } else {
+                mostrarModalSaludEnlaceYBloqueos()
+            }
+        }
+
         tvPoliticaPrivacidad.setOnClickListener {
             mostrarDialogoPrivacidad()
         }
@@ -1197,10 +1844,11 @@ class MainActivity : AppCompatActivity() {
                     cortinaFinalizada = true
                     animarEntradaCascada()
                     iniciarPulsosEnVivo()
+                    registrarMonitorRedEnVivo()
                     iniciarFlujoDiagnostico(forzarSolicitud = false, animarTarjetas = false)
                 }
                 .start()
-        }, 1650L)
+        }, 750L)
     }
 
     private fun animarEntradaCascada() {
@@ -1533,6 +2181,18 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        evaluarSaludAvanzadaYSemaforo(
+            connectivityManager = connectivityManager,
+            simEfectivaLista = simEfectivaLista,
+            hayAlgunChipCnt = hayAlgunChipCnt,
+            datosEnOtraOperadora = datosEnOtraOperadora,
+            chipCnt = chipCnt,
+            chipDatos = chipDatos,
+            datosActivos = datosActivos,
+            tecnologia = tecnologia,
+            senal = senal
+        )
+        
         if (animarTarjetas) {
             tarjetasResultados.forEachIndexed { i, card ->
                 card.alpha = 0.55f
