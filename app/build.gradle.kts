@@ -11,8 +11,8 @@ android {
         applicationId = "ec.gob.cnt.diagnosticoexpress"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 5
+        versionName = "1.4.0"
     }
 
     buildTypes {
