@@ -100,8 +100,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val REQUEST_PERMISSIONS_CODE = 1001
         private const val APN_CNT = "internet.cnt.net.ec"
-        private const val URL_CHATBOT_NEVA =
-            "https://ia.cnt.gob.ec/widget-preview?bot=asistente-sac-eva&tenant=Contact-Center-CNT"
+        private const val URL_PORTAL_CNT_BOT = "https://www.cnt.com.ec/"
         private const val URL_ROBOT_PNG = "https://ia.cnt.gob.ec/assets/robot/robot.png"
         private const val URL_POLITICA_PRIVACIDAD = "https://www.cnt.gob.ec"
         private const val PREFS_NAME = "cnt_diagnostico_prefs"
@@ -432,16 +431,61 @@ class MainActivity : AppCompatActivity() {
         val bordeAmbar = Color.parseColor("#F59E0B")
         val bordeAlerta = ContextCompat.getColor(this, R.color.cnt_rojo_borde)
 
+        val colorOk = ContextCompat.getColor(this, R.color.cnt_verde_whatsapp)
+        val colorAmbarInd = Color.parseColor("#F59E0B")
+        val colorRojoInd = ContextCompat.getColor(this, R.color.cnt_rojo_pulso)
+
+        fun pintarIndicador(v: View, color: Int) {
+            v.background = crearPastilla(color, color, radioDp = 3, grosorBordeDp = 0)
+        }
+
+        pintarIndicador(viewIndicadorOperador, if (hayAlgunChipCnt) colorOk else colorRojoInd)
+        pintarIndicador(
+            viewIndicadorSim,
+            when {
+                !simEfectivaLista -> colorRojoInd
+                datosEnOtraOperadora -> colorAmbarInd
+                else -> colorOk
+            }
+        )
+
         cardItemTecnologia.strokeColor = when {
             tecnologia.contains("Sin") || tecnologia.contains("Requiere") -> bordeAlerta
             tecnologia == "3G" || tecnologia == "2G" -> bordeAmbar
             else -> bordeNormal
         }
+        pintarIndicador(
+            viewIndicadorTecnologia,
+            when {
+                tecnologia.contains("Sin") || tecnologia.contains("Requiere") -> colorRojoInd
+                tecnologia == "3G" || tecnologia == "2G" -> colorAmbarInd
+                else -> colorOk
+            }
+        )
+
+        pintarIndicador(
+            viewIndicadorDatos,
+            when {
+                !datosActivos -> colorRojoInd
+                datosEnOtraOperadora -> colorAmbarInd
+                else -> colorOk
+            }
+        )
+
         cardItemSenal.strokeColor = when {
             senal.startsWith("Sin") -> bordeAlerta
             senal.startsWith("Baja") -> bordeAmbar
             else -> bordeNormal
         }
+        pintarIndicador(
+            viewIndicadorSenal,
+            when {
+                senal.startsWith("Sin") -> colorRojoInd
+                senal.startsWith("Baja") || senal.startsWith("Moderada") -> colorAmbarInd
+                else -> colorOk
+            }
+        )
+
         cardItemConexion.strokeColor = when {
             (!diag.wifiActivo && !diag.celularActivo) || diag.portalCautivo -> bordeAlerta
             diag.wifiActivo && !diag.internetValidado -> bordeAlerta
@@ -449,6 +493,16 @@ class MainActivity : AppCompatActivity() {
             diag.wifiActivo && (diag.bandaWifiCorta == "2.4 GHz" || diag.rssiDbm in -115..-73) -> bordeAmbar
             else -> bordeNormal
         }
+        pintarIndicador(
+            viewIndicadorConexion,
+            when {
+                (!diag.wifiActivo && !diag.celularActivo) || diag.portalCautivo -> colorRojoInd
+                diag.wifiActivo && !diag.internetValidado -> colorRojoInd
+                hayFiltroOculto -> colorAmbarInd
+                diag.wifiActivo && (diag.bandaWifiCorta == "2.4 GHz" || diag.rssiDbm in -115..-73) -> colorAmbarInd
+                else -> colorOk
+            }
+        )
 
         when {
             !simEfectivaLista -> actualizarSemaforoEstado(
@@ -567,182 +621,360 @@ class MainActivity : AppCompatActivity() {
         val colorCaja = ContextCompat.getColor(
             this, if (esOscuro) R.color.cnt_oscuro_caja else R.color.cnt_gris_caja
         )
+        val colorSuperficie = ContextCompat.getColor(
+            this, if (esOscuro) R.color.cnt_oscuro_superficie else R.color.cnt_blanco
+        )
         val colorBorde = ContextCompat.getColor(
             this, if (esOscuro) R.color.cnt_oscuro_borde else R.color.cnt_borde_tarjeta
         )
         val colorTexto = ContextCompat.getColor(
             this, if (esOscuro) R.color.cnt_oscuro_texto else R.color.cnt_texto_principal
         )
+        val colorSubtexto = ContextCompat.getColor(
+            this, if (esOscuro) R.color.cnt_oscuro_subtexto else R.color.cnt_texto_secundario
+        )
         val colorCian = ContextCompat.getColor(this, R.color.cnt_celeste_cian)
+        val colorVerdeFondo = ContextCompat.getColor(this, R.color.cnt_verde_suave)
+        val colorVerdeBorde = ContextCompat.getColor(this, R.color.cnt_verde_borde)
+        val colorVerdeTexto = ContextCompat.getColor(this, R.color.cnt_verde_texto)
+        val colorRojoFondo = ContextCompat.getColor(this, R.color.cnt_rojo_pastel)
+        val colorRojoBorde = ContextCompat.getColor(this, R.color.cnt_rojo_borde)
+        val colorRojoTexto = ContextCompat.getColor(this, R.color.cnt_rojo_texto)
+        val colorAmbarFondo = Color.parseColor("#FEF3C7")
+        val colorAmbarBorde = Color.parseColor("#F59E0B")
+        val colorAmbarTexto = Color.parseColor("#92400E")
 
-        val filas = mutableListOf<FilaDatoModal>()
-
-        val textoVpn = if (diag.vpnActiva) {
-            val tun = if (diag.interfazVpn.isNotBlank()) " (${diag.interfazVpn})" else ""
-            "VPN Activa detectada$tun — Puede reducir velocidad o bloquear portales nacionales."
-        } else {
-            "Sin VPN activa — Tráfico directo sin intermediarios ✓"
-        }
-        filas.add(
-            FilaDatoModal(
-                etiqueta = "Túnel VPN",
-                valor = textoVpn,
-                esExito = !diag.vpnActiva,
-                esAlerta = diag.vpnActiva && !diag.internetValidado
-            )
+        data class FilaPasoUI(
+            val tarjeta: LinearLayout,
+            val tvBadge: TextView,
+            val tvDetalle: TextView,
+            val viewDot: View
         )
 
-        val textoDns = if (diag.dnsPrivadoActivo) {
-            "DNS Personalizado activo: ${diag.servidorDnsPrivado}\nSi ciertas apps o páginas no abren, cámbialo a Automático."
-        } else {
-            "DNS Automático del operador — Sin bloqueadores externos ✓"
-        }
-        filas.add(
-            FilaDatoModal(
-                etiqueta = "DNS Privado / Filtros",
-                valor = textoDns,
-                esExito = !diag.dnsPrivadoActivo,
-                esAlerta = diag.dnsPrivadoActivo && !diag.internetValidado
-            )
-        )
-
-        if (diag.wifiActivo) {
-            val calificacionWifi = when {
-                diag.portalCautivo -> "Portal Cautivo: el router exige iniciar sesión en navegador."
-                !diag.internetValidado -> "Conectado al Wi-Fi local, pero sin salida WAN a Internet."
-                diag.bandaWifiCorta == "2.4 GHz" -> "Banda 2.4 GHz (${diag.rssiDbm} dBm): mayor alcance pero menor velocidad por interferencia. Prefiere 5 GHz."
-                diag.rssiDbm in -115..-73 -> "Banda ${diag.bandaWifiCorta.ifBlank { "Wi-Fi" }} con señal débil (${diag.rssiDbm} dBm). Acércate al router."
-                else -> "Banda ${diag.bandaWifiCorta.ifBlank { "Wi-Fi" }} óptima (${diag.rssiDbm} dBm • Enlace ${diag.linkSpeedMbps} Mbps) ✓"
-            }
-            filas.add(
-                FilaDatoModal(
-                    etiqueta = "Diagnóstico de Red Wi-Fi",
-                    valor = calificacionWifi,
-                    esExito = diag.internetValidado && diag.bandaWifiCorta != "2.4 GHz" && diag.rssiDbm > -73,
-                    esAlerta = !diag.internetValidado || diag.portalCautivo
-                )
-            )
-        } else {
-            filas.add(
-                FilaDatoModal(
-                    etiqueta = "Diagnóstico de Enlace Móvil",
-                    valor = "${tvOperador.text} • ${tvTecnologiaRed.text} • Señal ${tvCalidadSenal.text}",
-                    esExito = diag.internetValidado,
-                    esAlerta = !diag.internetValidado
-                )
-            )
-        }
-
-        val cajaTestVivo = LinearLayout(this).apply {
+        val contenedorPasos = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dpAPx(12), dpAPx(10), dpAPx(12), dpAPx(10))
+        }
+
+        val barraProgresoSteps = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dpAPx(4)
+            ).apply { bottomMargin = dpAPx(8) }
+        }
+        contenedorPasos.addView(barraProgresoSteps)
+
+        fun crearPasoVisual(numero: Int, tituloPaso: String): FilaPasoUI {
+            val dot = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dpAPx(9), dpAPx(9)).apply {
+                    marginEnd = dpAPx(8)
+                }
+                background = crearCirculo(colorBorde)
+            }
+            val tvTit = TextView(this).apply {
+                text = "$numero. $tituloPaso"
+                textSize = 11.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(colorTexto)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val tvBadge = TextView(this).apply {
+                text = "EN ESPERA"
+                textSize = 8.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(colorSubtexto)
+                setPadding(dpAPx(7), dpAPx(2), dpAPx(7), dpAPx(2))
+                background = crearPastilla(colorSuperficie, colorBorde, radioDp = 8)
+            }
+            val filaTop = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(dot)
+                addView(tvTit)
+                addView(tvBadge)
+            }
+            val tvDet = TextView(this).apply {
+                text = "Pendiente de verificación..."
+                textSize = 10.5f
+                setTextColor(colorSubtexto)
+                setPadding(dpAPx(17), dpAPx(3), 0, 0)
+            }
+            val cardPaso = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dpAPx(11), dpAPx(8), dpAPx(11), dpAPx(8))
+                background = crearPastilla(colorCaja, colorBorde, radioDp = 12)
+                alpha = 0.55f
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dpAPx(6) }
+                addView(filaTop)
+                addView(tvDet)
+            }
+            contenedorPasos.addView(cardPaso)
+            return FilaPasoUI(cardPaso, tvBadge, tvDet, dot)
+        }
+
+        val paso1 = crearPasoVisual(1, "Túnel VPN y Proxies")
+        val paso2 = crearPasoVisual(2, "DNS Privado y Filtros")
+        val paso3 = crearPasoVisual(3, "Enlace Wi-Fi / Red Móvil")
+        val paso4 = crearPasoVisual(4, "Resolución DNS y Jitter (Llamadas)")
+
+        val cajaResumenFinal = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dpAPx(12), dpAPx(9), dpAPx(12), dpAPx(9))
             background = crearPastilla(colorCaja, colorCian, radioDp = 12)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dpAPx(2) }
         }
-        val tvTituloTest = TextView(this).apply {
-            text = "CHEQUEO EXPRESS DNS Y LLAMADAS (SIN GASTAR MEGAS)"
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(colorCian)
-        }
-        val tvResultadoTest = TextView(this).apply {
-            text = "Probando resolución DNS (cnt.gob.ec / google.com) y Jitter..."
-            textSize = 12f
+        val tvResumenFinal = TextView(this).apply {
+            text = "Iniciando diagnóstico secuencial paso a paso..."
+            textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTexto)
-            setPadding(0, dpAPx(4), 0, 0)
         }
-        cajaTestVivo.addView(tvTituloTest)
-        cajaTestVivo.addView(tvResultadoTest)
+        cajaResumenFinal.addView(tvResumenFinal)
+        contenedorPasos.addView(cajaResumenFinal)
+
+        fun marcarPasoEnCurso(p: FilaPasoUI, textoEnCurso: String) {
+            p.tarjeta.animate().alpha(1f).setDuration(160L).start()
+            p.tarjeta.background = crearPastilla(colorCaja, colorCian, radioDp = 12, grosorBordeDp = 2)
+            p.viewDot.background = crearCirculo(colorCian)
+            p.tvBadge.text = "ANALIZANDO..."
+            p.tvBadge.setTextColor(Color.WHITE)
+            p.tvBadge.background = crearPastilla(colorCian, colorCian, radioDp = 8, grosorBordeDp = 0)
+            p.tvDetalle.setTextColor(colorTexto)
+            p.tvDetalle.text = textoEnCurso
+        }
+
+        fun marcarPasoResultado(p: FilaPasoUI, badge: String, detalle: String, estado: NivelSemaforo) {
+            val (bg, bd, txt, dotCol) = when (estado) {
+                NivelSemaforo.VERDE_OPERATIVO -> listOf(colorVerdeFondo, colorVerdeBorde, colorVerdeTexto, ContextCompat.getColor(this, R.color.cnt_verde_whatsapp))
+                NivelSemaforo.AMBAR_PREVENTIVO -> listOf(colorAmbarFondo, colorAmbarBorde, colorAmbarTexto, Color.parseColor("#D97706"))
+                NivelSemaforo.ROJO_ALERTA -> listOf(colorRojoFondo, colorRojoBorde, colorRojoTexto, ContextCompat.getColor(this, R.color.cnt_rojo_pulso))
+            }
+            p.tarjeta.alpha = 1f
+            p.tarjeta.background = crearPastilla(bg, bd, radioDp = 12, grosorBordeDp = 1)
+            p.viewDot.background = crearCirculo(dotCol)
+            p.tvBadge.text = badge
+            p.tvBadge.setTextColor(txt)
+            p.tvBadge.background = crearPastilla(Color.parseColor("#44FFFFFF"), bd, radioDp = 8)
+            p.tvDetalle.setTextColor(txt)
+            p.tvDetalle.text = detalle
+        }
 
         val cancelado = AtomicBoolean(false)
+        val tareasPendientes = mutableListOf<Runnable>()
 
-        fun ejecutarMicroPruebaExpress() {
-            tvResultadoTest.setTextColor(colorTexto)
-            tvResultadoTest.text = "Midiendo DNS y estabilidad de voz/video (1.5 s)..."
-            cajaTestVivo.background = crearPastilla(colorCaja, colorCian, radioDp = 12)
+        fun programar(retrasoMs: Long, bloque: () -> Unit) {
+            val r = Runnable { if (!cancelado.get()) bloque() }
+            tareasPendientes.add(r)
+            handlerUI.postDelayed(r, retrasoMs)
+        }
 
-            ejecutorRed.execute {
-                var dnsMs = -1L
-                try {
-                    val tDns = SystemClock.elapsedRealtime()
-                    InetAddress.getByName("www.cnt.gob.ec")
-                    InetAddress.getByName("www.google.com")
-                    dnsMs = (SystemClock.elapsedRealtime() - tDns).coerceAtLeast(1L)
-                } catch (_: Throwable) {
-                }
+        fun reiniciarPasosVisuales() {
+            tareasPendientes.forEach { handlerUI.removeCallbacks(it) }
+            tareasPendientes.clear()
+            barraProgresoSteps.progress = 5
+            listOf(paso1, paso2, paso3, paso4).forEach { p ->
+                p.tarjeta.alpha = 0.55f
+                p.tarjeta.background = crearPastilla(colorCaja, colorBorde, radioDp = 12)
+                p.viewDot.background = crearCirculo(colorBorde)
+                p.tvBadge.text = "EN ESPERA"
+                p.tvBadge.setTextColor(colorSubtexto)
+                p.tvBadge.background = crearPastilla(colorSuperficie, colorBorde, radioDp = 8)
+                p.tvDetalle.setTextColor(colorSubtexto)
+                p.tvDetalle.text = "En cola para verificación..."
+            }
+            cajaResumenFinal.background = crearPastilla(colorCaja, colorCian, radioDp = 12)
+            tvResumenFinal.setTextColor(colorTexto)
+            tvResumenFinal.text = "Ejecutando Revisión Express secuencial..."
+        }
 
-                val rtts = mutableListOf<Long>()
-                if (!cancelado.get()) {
-                    repeat(4) {
-                        if (cancelado.get()) return@repeat
-                        try {
-                            val t0 = SystemClock.elapsedRealtime()
-                            val conn = (URL("https://connectivitycheck.gstatic.com/generate_204?n=${System.nanoTime()}")
-                                .openConnection() as HttpURLConnection).apply {
-                                requestMethod = "GET"
-                                connectTimeout = 2000
-                                readTimeout = 2000
-                                useCaches = false
-                            }
-                            val code = conn.responseCode
-                            conn.inputStream?.close()
-                            val dt = SystemClock.elapsedRealtime() - t0
-                            if (code in 200..299 && dt > 0) {
-                                rtts.add(dt)
-                            }
-                        } catch (_: Throwable) {
-                        }
-                    }
-                }
+        fun ejecutarSecuenciaPasoAPaso() {
+            reiniciarPasosVisuales()
+            val dActual = detectarSaludEnlaceRed(cm)
 
-                if (cancelado.get()) return@execute
+            // PASO 1: VPN
+            marcarPasoEnCurso(paso1, "Inspeccionando interfaces activas y túneles VPN...")
+            barraProgresoSteps.progress = 15
 
-                val pingProm = if (rtts.isNotEmpty()) rtts.average().toInt() else -1
-                val jitterMs = if (rtts.size >= 2) {
-                    var sumaDiff = 0L
-                    for (i in 1 until rtts.size) {
-                        sumaDiff += kotlin.math.abs(rtts[i] - rtts[i - 1])
-                    }
-                    (sumaDiff / (rtts.size - 1)).toInt()
+            programar(420L) {
+                if (dActual.vpnActiva) {
+                    val tun = if (dActual.interfazVpn.isNotBlank()) " (${dActual.interfazVpn})" else ""
+                    marcarPasoResultado(
+                        paso1,
+                        if (dActual.internetValidado) "AVISO !" else "BLOQUEO ✕",
+                        "VPN activa$tun: puede reducir velocidad o bloquear portales locales.",
+                        if (dActual.internetValidado) NivelSemaforo.AMBAR_PREVENTIVO else NivelSemaforo.ROJO_ALERTA
+                    )
                 } else {
-                    0
+                    marcarPasoResultado(
+                        paso1,
+                        "OK ✓",
+                        "Sin VPN activa — tráfico directo sin intermediarios.",
+                        NivelSemaforo.VERDE_OPERATIVO
+                    )
                 }
+                barraProgresoSteps.progress = 35
 
-                handlerUI.post {
-                    if (cancelado.get()) return@post
+                // PASO 2: DNS Privado
+                marcarPasoEnCurso(paso2, "Verificando DNS Privado y bloqueadores personalizados...")
+            }
+
+            programar(880L) {
+                if (dActual.dnsPrivadoActivo) {
+                    marcarPasoResultado(
+                        paso2,
+                        if (dActual.internetValidado) "AVISO !" else "BLOQUEO ✕",
+                        "DNS Privado: ${dActual.servidorDnsPrivado}. Si algo no abre, pásalo a Automático.",
+                        if (dActual.internetValidado) NivelSemaforo.AMBAR_PREVENTIVO else NivelSemaforo.ROJO_ALERTA
+                    )
+                } else {
+                    marcarPasoResultado(
+                        paso2,
+                        "OK ✓",
+                        "DNS Automático del operador — sin bloqueadores externos.",
+                        NivelSemaforo.VERDE_OPERATIVO
+                    )
+                }
+                barraProgresoSteps.progress = 55
+
+                // PASO 3: Enlace Wi-Fi / Móvil
+                marcarPasoEnCurso(paso3, "Auditando señal, banda Wi-Fi y salida de red...")
+            }
+
+            programar(1360L) {
+                if (dActual.wifiActivo) {
                     when {
-                        dnsMs > 0 && pingProm in 1..150 && jitterMs <= 35 -> {
-                            val fVerde = ContextCompat.getColor(this, R.color.cnt_verde_suave)
-                            val bVerde = ContextCompat.getColor(this, R.color.cnt_verde_borde)
-                            val tVerde = ContextCompat.getColor(this, R.color.cnt_verde_texto)
-                            cajaTestVivo.background = crearPastilla(fVerde, bVerde, radioDp = 12)
-                            tvTituloTest.setTextColor(tVerde)
-                            tvResultadoTest.setTextColor(tVerde)
-                            tvResultadoTest.text = "DNS OK (${dnsMs} ms) • Latencia ${pingProm} ms • Jitter ${jitterMs} ms\nEstable para llamadas WhatsApp, VoLTE y navegación ✓"
+                        dActual.portalCautivo -> marcarPasoResultado(
+                            paso3, "LOGIN ✕",
+                            "Portal cautivo detectado: el Wi-Fi exige iniciar sesión.",
+                            NivelSemaforo.ROJO_ALERTA
+                        )
+                        !dActual.internetValidado -> marcarPasoResultado(
+                            paso3, "SIN WAN ✕",
+                            "Conectado al router local, pero sin salida a Internet.",
+                            NivelSemaforo.ROJO_ALERTA
+                        )
+                        dActual.bandaWifiCorta == "2.4 GHz" || dActual.rssiDbm in -115..-73 -> marcarPasoResultado(
+                            paso3, "PREVENTIVO !",
+                            "Wi-Fi ${dActual.bandaWifiCorta.ifBlank { "local" }} (${dActual.rssiDbm} dBm). Prefiere 5 GHz o acércate al router.",
+                            NivelSemaforo.AMBAR_PREVENTIVO
+                        )
+                        else -> marcarPasoResultado(
+                            paso3, "ÓPTIMO ✓",
+                            "Wi-Fi ${dActual.bandaWifiCorta} (${dActual.rssiDbm} dBm • ${dActual.linkSpeedMbps} Mbps).",
+                            NivelSemaforo.VERDE_OPERATIVO
+                        )
+                    }
+                } else if (dActual.celularActivo) {
+                    marcarPasoResultado(
+                        paso3,
+                        if (dActual.internetValidado) "OK ✓" else "SIN RED ✕",
+                        "${tvOperador.text} • ${tvTecnologiaRed.text} • Señal ${tvCalidadSenal.text}.",
+                        if (dActual.internetValidado) NivelSemaforo.VERDE_OPERATIVO else NivelSemaforo.ROJO_ALERTA
+                    )
+                } else {
+                    marcarPasoResultado(
+                        paso3, "SIN RED ✕",
+                        "No hay interfaz Wi-Fi ni Datos Móviles activos.",
+                        NivelSemaforo.ROJO_ALERTA
+                    )
+                }
+                barraProgresoSteps.progress = 75
+
+                // PASO 4: Resolución DNS real + Jitter para voz/video
+                marcarPasoEnCurso(paso4, "Probando resolución DNS (cnt.gob.ec) y Jitter de voz/video...")
+
+                ejecutorRed.execute {
+                    var dnsMs = -1L
+                    try {
+                        val tDns = SystemClock.elapsedRealtime()
+                        InetAddress.getByName("www.cnt.gob.ec")
+                        InetAddress.getByName("www.google.com")
+                        dnsMs = (SystemClock.elapsedRealtime() - tDns).coerceAtLeast(1L)
+                    } catch (_: Throwable) {
+                    }
+
+                    val rtts = mutableListOf<Long>()
+                    if (!cancelado.get()) {
+                        repeat(4) {
+                            if (cancelado.get()) return@repeat
+                            try {
+                                val t0 = SystemClock.elapsedRealtime()
+                                val conn = (URL("https://connectivitycheck.gstatic.com/generate_204?n=${System.nanoTime()}")
+                                    .openConnection() as HttpURLConnection).apply {
+                                    requestMethod = "GET"
+                                    connectTimeout = 2000
+                                    readTimeout = 2000
+                                    useCaches = false
+                                }
+                                val code = conn.responseCode
+                                conn.inputStream?.close()
+                                val dt = SystemClock.elapsedRealtime() - t0
+                                if (code in 200..299 && dt > 0) {
+                                    rtts.add(dt)
+                                }
+                            } catch (_: Throwable) {
+                            }
                         }
-                        dnsMs > 0 && pingProm > 0 -> {
-                            cajaTestVivo.background = crearPastilla(
-                                Color.parseColor("#FEF3C7"),
-                                Color.parseColor("#F59E0B"),
-                                radioDp = 12
-                            )
-                            tvTituloTest.setTextColor(Color.parseColor("#92400E"))
-                            tvResultadoTest.setTextColor(Color.parseColor("#92400E"))
-                            tvResultadoTest.text = "DNS OK (${dnsMs} ms) • Latencia ${pingProm} ms • Jitter ${jitterMs} ms\nHay fluctuación: las videollamadas pueden presentar cortes."
+                    }
+
+                    if (cancelado.get()) return@execute
+
+                    val pingProm = if (rtts.isNotEmpty()) rtts.average().toInt() else -1
+                    val jitterMs = if (rtts.size >= 2) {
+                        var sumaDiff = 0L
+                        for (i in 1 until rtts.size) {
+                            sumaDiff += kotlin.math.abs(rtts[i] - rtts[i - 1])
                         }
-                        else -> {
-                            val fRojo = ContextCompat.getColor(this, R.color.cnt_rojo_pastel)
-                            val bRojo = ContextCompat.getColor(this, R.color.cnt_rojo_borde)
-                            val tRojo = ContextCompat.getColor(this, R.color.cnt_rojo_texto)
-                            cajaTestVivo.background = crearPastilla(fRojo, bRojo, radioDp = 12)
-                            tvTituloTest.setTextColor(tRojo)
-                            tvResultadoTest.setTextColor(tRojo)
-                            val causa = if (dnsMs <= 0) "Fallo al resolver dominios (DNS)" else "Sin respuesta de salida HTTP"
-                            tvResultadoTest.text = "$causa.\nRevisa DNS Privado, VPN, APN o reinicia el enlace."
+                        (sumaDiff / (rtts.size - 1)).toInt()
+                    } else {
+                        0
+                    }
+
+                    handlerUI.post {
+                        if (cancelado.get()) return@post
+                        barraProgresoSteps.progress = 100
+                        when {
+                            dnsMs > 0 && pingProm in 1..150 && jitterMs <= 35 -> {
+                                marcarPasoResultado(
+                                    paso4,
+                                    "ESTABLE ✓",
+                                    "DNS ${dnsMs} ms • Ping ${pingProm} ms • Jitter ${jitterMs} ms (óptimo para llamadas).",
+                                    NivelSemaforo.VERDE_OPERATIVO
+                                )
+                                cajaResumenFinal.background = crearPastilla(colorVerdeFondo, colorVerdeBorde, radioDp = 12)
+                                tvResumenFinal.setTextColor(colorVerdeTexto)
+                                tvResumenFinal.text = "Revisión Express completada (4/4) ✓\nTu conexión responde con estabilidad para navegación y llamadas."
+                            }
+                            dnsMs > 0 && pingProm > 0 -> {
+                                marcarPasoResultado(
+                                    paso4,
+                                    "FLUCTÚA !",
+                                    "DNS ${dnsMs} ms • Ping ${pingProm} ms • Jitter ${jitterMs} ms (posibles cortes en video).",
+                                    NivelSemaforo.AMBAR_PREVENTIVO
+                                )
+                                cajaResumenFinal.background = crearPastilla(colorAmbarFondo, colorAmbarBorde, radioDp = 12)
+                                tvResumenFinal.setTextColor(colorAmbarTexto)
+                                tvResumenFinal.text = "Revisión completada con observaciones (4/4)\nExiste variación de latencia; prueba acercarte al router o refrescar red."
+                            }
+                            else -> {
+                                val causa = if (dnsMs <= 0) "Fallo al resolver DNS (cnt.gob.ec)" else "Sin salida HTTP validada"
+                                marcarPasoResultado(
+                                    paso4,
+                                    "FALLO ✕",
+                                    "$causa. Revisa VPN, DNS Privado o APN.",
+                                    NivelSemaforo.ROJO_ALERTA
+                                )
+                                cajaResumenFinal.background = crearPastilla(colorRojoFondo, colorRojoBorde, radioDp = 12)
+                                tvResumenFinal.setTextColor(colorRojoTexto)
+                                tvResumenFinal.text = "Se detectó bloqueo o falta de salida a Internet\nUsa los accesos directos inferiores para corregirlo ahora."
+                            }
                         }
                     }
                 }
@@ -752,47 +984,49 @@ class MainActivity : AppCompatActivity() {
         val botones = mutableListOf<AccionModal>()
         if (diag.vpnActiva) {
             botones.add(
-                AccionModal("Revisar / Desactivar VPN", EstiloBotonModal.PRIMARIO_AZUL) {
+                AccionModal("Desactivar / Revisar VPN", EstiloBotonModal.PRIMARIO_AZUL) {
                     abrirAjustesSeguros(Settings.ACTION_VPN_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
                 }
             )
         }
         if (diag.dnsPrivadoActivo) {
             botones.add(
-                AccionModal("Ajustar DNS Privado (Redes)", EstiloBotonModal.PRIMARIO_AZUL) {
+                AccionModal("Ajustar DNS Privado", EstiloBotonModal.PRIMARIO_AZUL) {
                     abrirAjustesSeguros(Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS)
                 }
             )
         }
         if (diag.wifiActivo) {
             botones.add(
-                AccionModal("Apagar Wi-Fi (Probar Datos CNT)", EstiloBotonModal.ACENTO_CIAN) {
+                AccionModal("Panel Flotante Internet (Apagar Wi-Fi)", EstiloBotonModal.ACENTO_CIAN) {
                     abrirPanelFlotanteInternet()
                 }
             )
         }
         botones.add(
-            AccionModal("Repetir Chequeo Express (1.5 s)", EstiloBotonModal.SECUNDARIO_BORDE, cerrarAlTocar = false) {
-                ejecutarMicroPruebaExpress()
+            AccionModal("Repetir Revisión Paso a Paso", EstiloBotonModal.SECUNDARIO_BORDE, cerrarAlTocar = false) {
+                ejecutarSecuenciaPasoAPaso()
             }
         )
         botones.add(
-            AccionModal("Abrir Medidor de Velocidad Completo", EstiloBotonModal.SECUNDARIO_BORDE) {
+            AccionModal("Abrir Medidor de Velocidad", EstiloBotonModal.SECUNDARIO_BORDE) {
                 mostrarModalVelocimetro()
             }
         )
         botones.add(AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR))
 
         val dialogo = mostrarModalCorporativo(
-            insignia = "SALUD DE ENLACE Y BLOQUEOS • CNT EP",
-            titulo = "Revisión Express de Navegación",
+            insignia = "REVISIÓN EXPRESS EN VIVO • CNT EP",
+            titulo = "Diagnóstico Secuencial de Red",
             icono = TipoIcono.ESCUDO,
-            filasDatos = filas,
-            vistaExtra = cajaTestVivo,
+            vistaExtra = contenedorPasos,
             botones = botones
         )
-        dialogo.setOnDismissListener { cancelado.set(true) }
-        ejecutarMicroPruebaExpress()
+        dialogo.setOnDismissListener {
+            cancelado.set(true)
+            tareasPendientes.forEach { handlerUI.removeCallbacks(it) }
+        }
+        ejecutarSecuenciaPasoAPaso()
     }
 
     private lateinit var rootContainer: FrameLayout
@@ -809,17 +1043,36 @@ class MainActivity : AppCompatActivity() {
     private lateinit var viewProgresoCortina: View
 
     private lateinit var cardToggleTema: MaterialCardView
+    private lateinit var cardThumbTema: MaterialCardView
     private lateinit var ivIconoTema: ImageView
-    private lateinit var cardTelemetriaEquipo: MaterialCardView
+    private lateinit var tvEtiquetaTema: TextView
+    private lateinit var cardTelemetriaEquipo: LinearLayout
+    private lateinit var layoutCapsulaEquipoHeader: LinearLayout
     private lateinit var ivIconoDispositivo: ImageView
     private lateinit var tvModeloDispositivo: TextView
+    private lateinit var tvOsDispositivo: TextView
+    private lateinit var layoutCapsulaEstadoHeader: LinearLayout
     private lateinit var viewPuntoEnVivoHeader: View
     private lateinit var tvEstadoEscaneoHeader: TextView
 
     private lateinit var cardBtnVelocidad: MaterialCardView
+    private lateinit var layoutBgBtnVelocidad: LinearLayout
     private lateinit var ivIconoVelocidad: ImageView
     private lateinit var tvTituloVelocidad: TextView
     private lateinit var tvSubVelocidad: TextView
+    private lateinit var tvPillAccionVelocidad: TextView
+
+    private lateinit var viewIndicadorOperador: View
+    private lateinit var viewIndicadorSim: View
+    private lateinit var viewIndicadorTecnologia: View
+    private lateinit var viewIndicadorDatos: View
+    private lateinit var viewIndicadorSenal: View
+    private lateinit var viewIndicadorConexion: View
+
+    private lateinit var layoutBgBtnActualizar: LinearLayout
+    private lateinit var layoutBgBtnApn: LinearLayout
+    private lateinit var layoutBgBtnRed: LinearLayout
+    private lateinit var layoutBgBtnChatea: LinearLayout
 
     private lateinit var cardBtnHomologacion: MaterialCardView
     private lateinit var ivIconoHomologacion: ImageView
@@ -947,7 +1200,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun configurarBarraEstadoInmersiva() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        val azulInstitucional = ContextCompat.getColor(this, R.color.cnt_azul_profundo)
         window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = azulInstitucional
+        window.decorView.setBackgroundColor(azulInstitucional)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
     }
 
@@ -1002,41 +1258,43 @@ class MainActivity : AppCompatActivity() {
         viewProgresoCortina = findViewById(R.id.viewProgresoCortina)
 
         cardToggleTema = findViewById(R.id.cardToggleTema)
+        cardThumbTema = findViewById(R.id.cardThumbTema)
         ivIconoTema = findViewById(R.id.ivIconoTema)
+        tvEtiquetaTema = findViewById(R.id.tvEtiquetaTema)
         cardTelemetriaEquipo = findViewById(R.id.cardTelemetriaEquipo)
+        layoutCapsulaEquipoHeader = findViewById(R.id.layoutCapsulaEquipoHeader)
         ivIconoDispositivo = findViewById(R.id.ivIconoDispositivo)
         tvModeloDispositivo = findViewById(R.id.tvModeloDispositivo)
+        tvOsDispositivo = findViewById(R.id.tvOsDispositivo)
+        layoutCapsulaEstadoHeader = findViewById(R.id.layoutCapsulaEstadoHeader)
         viewPuntoEnVivoHeader = findViewById(R.id.viewPuntoEnVivoHeader)
         tvEstadoEscaneoHeader = findViewById(R.id.tvEstadoEscaneoHeader)
 
         cardBtnVelocidad = findViewById(R.id.cardBtnVelocidad)
+        layoutBgBtnVelocidad = findViewById(R.id.layoutBgBtnVelocidad)
         ivIconoVelocidad = findViewById(R.id.ivIconoVelocidad)
         tvTituloVelocidad = findViewById(R.id.tvTituloVelocidad)
         tvSubVelocidad = findViewById(R.id.tvSubVelocidad)
+        tvPillAccionVelocidad = findViewById(R.id.tvPillAccionVelocidad)
 
         cardBtnHomologacion = findViewById(R.id.cardBtnHomologacion)
         ivIconoHomologacion = findViewById(R.id.ivIconoHomologacion)
         tvTituloHomologacion = findViewById(R.id.tvTituloHomologacion)
         tvSubHomologacion = findViewById(R.id.tvSubHomologacion)
-
-        // Desactivar temporalmente el botón de Homologación sin modificar la lógica interna
         cardBtnHomologacion.visibility = View.GONE
         cardBtnHomologacion.isEnabled = false
-        layoutBarraHerramientas.weightSum = 1f
-        (cardBtnVelocidad.layoutParams as? LinearLayout.LayoutParams)?.apply {
-            width = ViewGroup.LayoutParams.MATCH_PARENT
-            weight = 1f
-            marginEnd = 0
-        }
 
-        // Ocultar bloque de Homologación y expandir Mide tu Velocidad a ancho completo
-        cardBtnHomologacion.visibility = View.GONE
-        layoutBarraHerramientas.weightSum = 1f
-        (cardBtnVelocidad.layoutParams as? LinearLayout.LayoutParams)?.apply {
-            width = ViewGroup.LayoutParams.MATCH_PARENT
-            weight = 1f
-            marginEnd = 0
-        }
+        viewIndicadorOperador = findViewById(R.id.viewIndicadorOperador)
+        viewIndicadorSim = findViewById(R.id.viewIndicadorSim)
+        viewIndicadorTecnologia = findViewById(R.id.viewIndicadorTecnologia)
+        viewIndicadorDatos = findViewById(R.id.viewIndicadorDatos)
+        viewIndicadorSenal = findViewById(R.id.viewIndicadorSenal)
+        viewIndicadorConexion = findViewById(R.id.viewIndicadorConexion)
+
+        layoutBgBtnActualizar = findViewById(R.id.layoutBgBtnActualizar)
+        layoutBgBtnApn = findViewById(R.id.layoutBgBtnApn)
+        layoutBgBtnRed = findViewById(R.id.layoutBgBtnRed)
+        layoutBgBtnChatea = findViewById(R.id.layoutBgBtnChatea)
 
         cardContenedorAlerta = findViewById(R.id.cardContenedorAlerta)
         cardContenedorResultados = findViewById(R.id.cardContenedorResultados)
@@ -1131,6 +1389,71 @@ class MainActivity : AppCompatActivity() {
         viewPuntoEnVivoHeader.background = crearCirculo(
             ContextCompat.getColor(this, R.color.cnt_verde_brillante)
         )
+
+        layoutCapsulaEquipoHeader.background = crearPastilla(
+            ContextCompat.getColor(this, R.color.cnt_cristal_fondo),
+            ContextCompat.getColor(this, R.color.cnt_cristal_borde),
+            radioDp = 11,
+            grosorBordeDp = 1
+        )
+        tvOsDispositivo.background = crearPastilla(
+            Color.parseColor("#3300264D"),
+            ContextCompat.getColor(this, R.color.cnt_cristal_borde),
+            radioDp = 7,
+            grosorBordeDp = 1
+        )
+        layoutCapsulaEstadoHeader.background = crearPastilla(
+            ContextCompat.getColor(this, R.color.cnt_azul_noche),
+            ContextCompat.getColor(this, R.color.cnt_celeste_brillante),
+            radioDp = 11,
+            grosorBordeDp = 1
+        )
+
+        tvPillAccionVelocidad.background = crearBotonDegradado(
+            ContextCompat.getColor(this, R.color.cnt_azul_institucional),
+            ContextCompat.getColor(this, R.color.cnt_celeste_cian),
+            radioDp = 9
+        )
+
+        layoutBgBtnActualizar.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                ContextCompat.getColor(this, R.color.cnt_azul_noche),
+                ContextCompat.getColor(this, R.color.cnt_azul_profundo)
+            )
+        )
+        layoutBgBtnApn.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                ContextCompat.getColor(this, R.color.cnt_azul_profundo),
+                ContextCompat.getColor(this, R.color.cnt_azul_institucional)
+            )
+        )
+        layoutBgBtnRed.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                ContextCompat.getColor(this, R.color.cnt_azul_institucional),
+                ContextCompat.getColor(this, R.color.cnt_celeste_cian)
+            )
+        )
+        layoutBgBtnChatea.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                Color.parseColor("#14532D"),
+                ContextCompat.getColor(this, R.color.cnt_verde_whatsapp)
+            )
+        )
+
+        val indicadorInicial = crearPastilla(
+            ContextCompat.getColor(this, R.color.cnt_celeste_cian),
+            ContextCompat.getColor(this, R.color.cnt_celeste_cian),
+            radioDp = 3,
+            grosorBordeDp = 0
+        )
+        listOf(
+            viewIndicadorOperador, viewIndicadorSim, viewIndicadorTecnologia,
+            viewIndicadorDatos, viewIndicadorSenal, viewIndicadorConexion
+        ).forEach { it.background = indicadorInicial.constantState?.newDrawable()?.mutate() ?: indicadorInicial }
 
         ivIconoDispositivo.setImageDrawable(IconoVectorialCntDrawable(TipoIcono.TELEFONO, Color.WHITE))
         ivIconoVelocidad.setImageDrawable(IconoVectorialCntDrawable(TipoIcono.VELOCIMETRO, Color.WHITE))
@@ -1229,8 +1552,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cargarTelemetriaDispositivo() {
-        val equipo = obtenerNombreComercialEquipo()
-        tvModeloDispositivo.text = "$equipo • Android ${Build.VERSION.RELEASE}"
+        tvModeloDispositivo.text = obtenerNombreComercialEquipo()
+        tvOsDispositivo.text = "Android ${Build.VERSION.RELEASE}"
         tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
     }
 
@@ -1306,10 +1629,25 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
+        if (cortinaFinalizada) {
+            window.navigationBarColor = fondoApp
+        }
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !modoOscuroActivo
 
         val iconoObjetivo = if (modoOscuroActivo) TipoIcono.SOL else TipoIcono.LUNA
-        ivIconoTema.setImageDrawable(IconoVectorialCntDrawable(iconoObjetivo, Color.WHITE))
+        val colorThumb = if (modoOscuroActivo) {
+            ContextCompat.getColor(this, R.color.cnt_azul_noche)
+        } else {
+            ContextCompat.getColor(this, R.color.cnt_blanco)
+        }
+        val colorIconoSwitch = if (modoOscuroActivo) {
+            Color.parseColor("#FBBF24")
+        } else {
+            ContextCompat.getColor(this, R.color.cnt_azul_profundo)
+        }
+        cardThumbTema.setCardBackgroundColor(colorThumb)
+        ivIconoTema.setImageDrawable(IconoVectorialCntDrawable(iconoObjetivo, colorIconoSwitch))
+        tvEtiquetaTema.text = if (modoOscuroActivo) "LUZ" else "OSC"
     }
 
     private fun configurarAccionesYResortes() {
@@ -1348,16 +1686,12 @@ class MainActivity : AppCompatActivity() {
 
         cardItemTecnologia.setOnClickListener { vista ->
             vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            Toast.makeText(this, "Selecciona el modo de red preferido (5G / 4G / 3G)", Toast.LENGTH_SHORT).show()
-            abrirAjustesSeguros(
-                Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
-                Settings.ACTION_DATA_ROAMING_SETTINGS
-            )
+            mostrarModalTecnologiaRed()
         }
 
         cardItemDatos.setOnClickListener { vista ->
             vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            abrirAjustesDatosMoviles()
+            mostrarModalDatosMoviles()
         }
 
         cardItemSenal.setOnClickListener { vista ->
@@ -1367,7 +1701,7 @@ class MainActivity : AppCompatActivity() {
 
         cardItemConexion.setOnClickListener { vista ->
             vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            abrirPanelFlotanteInternet()
+            mostrarModalConexionActiva()
         }
 
         cardBtnActualizar.setOnClickListener { vista ->
@@ -1499,9 +1833,19 @@ class MainActivity : AppCompatActivity() {
 
         val tarjetaRaiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dpAPx(18), dpAPx(16), dpAPx(18), dpAPx(16))
-            background = crearPastilla(colorSuperficie, colorBorde, radioDp = 22, grosorBordeDp = 1)
+            setPadding(dpAPx(18), dpAPx(10), dpAPx(18), dpAPx(16))
+            background = crearPastilla(colorSuperficie, colorBorde, radioDp = 24, grosorBordeDp = 1)
         }
+
+        // Indicador superior estilo modal ejecutivo / hoja inferior
+        val barraManija = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dpAPx(40), dpAPx(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dpAPx(12)
+            }
+            background = crearPastilla(colorBorde, colorBorde, radioDp = 3, grosorBordeDp = 0)
+        }
+        tarjetaRaiz.addView(barraManija)
 
         val filaEncabezado = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1755,28 +2099,30 @@ class MainActivity : AppCompatActivity() {
 
         dialogo.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setDimAmount(0.68f)
+            setDimAmount(0.64f)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            attributes = attributes.apply {
+                y = dpAPx(12)
+            }
             clearFlags(
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
             )
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             setLayout(
-                (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                (resources.displayMetrics.widthPixels * 0.95f).toInt(),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
 
-        tarjetaRaiz.scaleX = 0.91f
-        tarjetaRaiz.scaleY = 0.91f
+        tarjetaRaiz.translationY = dpAPx(70).toFloat()
         tarjetaRaiz.alpha = 0f
         dialogo.show()
         tarjetaRaiz.animate()
-            .scaleX(1f)
-            .scaleY(1f)
+            .translationY(0f)
             .alpha(1f)
-            .setDuration(220L)
-            .setInterpolator(OvershootInterpolator(1.25f))
+            .setDuration(240L)
+            .setInterpolator(DecelerateInterpolator(1.6f))
             .start()
 
         return dialogo
@@ -1826,7 +2172,7 @@ class MainActivity : AppCompatActivity() {
                 viewProgresoCortina.pivotX = 0f
                 viewProgresoCortina.animate()
                     .scaleX(1f)
-                    .setDuration(1250L)
+                    .setDuration(520L)
                     .setInterpolator(DecelerateInterpolator())
                     .start()
             }
@@ -1842,6 +2188,10 @@ class MainActivity : AppCompatActivity() {
                 .withEndAction {
                     layoutCortina.visibility = View.GONE
                     cortinaFinalizada = true
+                    val fondoActual = ContextCompat.getColor(
+                        this, if (modoOscuroActivo) R.color.cnt_oscuro_fondo else R.color.cnt_fondo_app
+                    )
+                    window.navigationBarColor = fondoActual
                     animarEntradaCascada()
                     iniciarPulsosEnVivo()
                     registrarMonitorRedEnVivo()
@@ -2340,6 +2690,142 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun mostrarModalTecnologiaRed() {
+        val tec = tvTecnologiaRed.text.toString()
+        val esDegradada = tec in listOf("3G", "2G", "Sin red de datos")
+        val esPermiso = tec.contains("Requiere") || tec.contains("Permiso")
+        mostrarModalCorporativo(
+            insignia = "GESTIÓN DE RED MÓVIL • CNT EP",
+            titulo = "Tecnología de Red Activa",
+            subtitulo = "Consulta la generación móvil detectada y cambia la preferencia de antena desde aquí:",
+            icono = TipoIcono.RED,
+            filasDatos = listOf(
+                FilaDatoModal(
+                    etiqueta = "Generación Detectada",
+                    valor = "$tec • ${tvOperador.text}",
+                    esExito = !esDegradada && !esPermiso,
+                    esAlerta = esDegradada || esPermiso
+                ),
+                FilaDatoModal(
+                    etiqueta = "Configuración Recomendada",
+                    valor = "Mantén el modo automático (5G / 4G LTE / 3G) para máxima estabilidad en cobertura CNT."
+                )
+            ),
+            botones = listOf(
+                AccionModal("Cambiar Preferencia 5G / 4G / 3G", EstiloBotonModal.PRIMARIO_AZUL) {
+                    Toast.makeText(this, "Selecciona el modo de red preferido (5G / 4G / 3G)", Toast.LENGTH_SHORT).show()
+                    abrirAjustesSeguros(
+                        Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+                        Settings.ACTION_DATA_ROAMING_SETTINGS
+                    )
+                },
+                AccionModal("Refrescar Antena (Modo Avión)", EstiloBotonModal.ACENTO_CIAN) {
+                    mostrarModalRefrescarRed()
+                },
+                AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
+            )
+        )
+    }
+
+    private fun mostrarModalDatosMoviles() {
+        val apagados = tvDatosMoviles.text.toString().equals("Desactivados", ignoreCase = true)
+        mostrarModalCorporativo(
+            insignia = "SESIÓN DE DATOS • CNT EP",
+            titulo = "Control de Datos Móviles",
+            subtitulo = "Activa tus datos móviles, cambia la línea activa o configura el punto de acceso oficial:",
+            icono = TipoIcono.APN,
+            filasDatos = listOf(
+                FilaDatoModal(
+                    etiqueta = "Estado del Interruptor",
+                    valor = "${tvDatosMoviles.text} • ${tvSubDatos.text}",
+                    esExito = !apagados,
+                    esAlerta = apagados
+                ),
+                FilaDatoModal(
+                    etiqueta = "Punto de Acceso Oficial (APN)",
+                    valor = APN_CNT
+                )
+            ),
+            botones = listOf(
+                AccionModal("Panel Rápido de Internet (Switch)", EstiloBotonModal.ACENTO_CIAN) {
+                    abrirPanelFlotanteInternet()
+                },
+                AccionModal("Ajustes de Datos y Roaming", EstiloBotonModal.PRIMARIO_AZUL) {
+                    abrirAjustesDatosMoviles()
+                },
+                AccionModal("Configurar APN ($APN_CNT)", EstiloBotonModal.SECUNDARIO_BORDE) {
+                    mostrarAsistenteApnCorporativo()
+                },
+                AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR)
+            )
+        )
+    }
+
+    private fun mostrarModalConexionActiva() {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val diag = detectarSaludEnlaceRed(cm)
+        val ficha = construirFichaTecnicaEnlace()
+
+        val filas = mutableListOf<FilaDatoModal>()
+        filas.add(
+            FilaDatoModal(
+                etiqueta = "Enlace Principal Activo",
+                valor = "${tvConexionActiva.text} • ${ficha.tipoServicio}",
+                esExito = diag.internetValidado && !diag.portalCautivo,
+                esAlerta = (!diag.wifiActivo && !diag.celularActivo) || !diag.internetValidado || diag.portalCautivo
+            )
+        )
+        filas.add(
+            FilaDatoModal(
+                etiqueta = if (diag.wifiActivo) "Banda y Señal Wi-Fi" else "Chip y Cobertura",
+                valor = ficha.canalBanda
+            )
+        )
+        if (diag.vpnActiva || diag.dnsPrivadoActivo) {
+            val filtros = buildList {
+                if (diag.vpnActiva) add("VPN activa")
+                if (diag.dnsPrivadoActivo) add("DNS Privado (${diag.servidorDnsPrivado})")
+            }.joinToString(" • ")
+            filas.add(
+                FilaDatoModal(
+                    etiqueta = "Filtros Detectados",
+                    valor = filtros,
+                    esAlerta = !diag.internetValidado
+                )
+            )
+        }
+
+        val botones = mutableListOf<AccionModal>()
+        botones.add(
+            AccionModal(
+                if (diag.wifiActivo) "Abrir Panel Internet (Apagar Wi-Fi)" else "Abrir Panel Rápido de Internet",
+                EstiloBotonModal.ACENTO_CIAN
+            ) {
+                abrirPanelFlotanteInternet()
+            }
+        )
+        botones.add(
+            AccionModal("Ejecutar Revisión Express Paso a Paso", EstiloBotonModal.PRIMARIO_AZUL) {
+                mostrarModalSaludEnlaceYBloqueos()
+            }
+        )
+        botones.add(
+            AccionModal("Medir Velocidad en Vivo", EstiloBotonModal.SECUNDARIO_BORDE) {
+                mostrarModalVelocimetro()
+            }
+        )
+        botones.add(AccionModal("Cerrar", EstiloBotonModal.NEUTRO_CERRAR))
+
+        mostrarModalCorporativo(
+            insignia = "CONEXIÓN ACTIVA • CNT EP",
+            titulo = "Centro de Control de Enlace",
+            subtitulo = "Gestiona tu Wi-Fi o Datos Móviles y valida la salida a Internet desde aquí:",
+            icono = TipoIcono.RED,
+            filasDatos = filas,
+            botones = botones
+        )
+    }
+
     private fun mostrarAsistenteApnCorporativo() {
         copiarTextoPortapapeles("APN CNT", APN_CNT, mostrarToast = false)
         val chipCnt = listaBandejasDetectadas.firstOrNull { it.esCnt }
@@ -2683,34 +3169,141 @@ class MainActivity : AppCompatActivity() {
         val colorCianBrillante = ContextCompat.getColor(this, R.color.cnt_celeste_brillante)
         val colorAzul = ContextCompat.getColor(this, R.color.cnt_azul_institucional)
         val colorAzulProfundo = ContextCompat.getColor(this, R.color.cnt_azul_profundo)
+        val colorVerde = ContextCompat.getColor(this, R.color.cnt_verde_whatsapp)
 
         val fichaInicial = construirFichaTecnicaEnlace()
 
         val contenedorRaiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dpAPx(16), dpAPx(14), dpAPx(16), dpAPx(14))
-            background = crearPastilla(colorSuperficie, colorBorde, radioDp = 22)
+            setPadding(dpAPx(16), dpAPx(10), dpAPx(16), dpAPx(14))
+            background = crearPastilla(colorSuperficie, colorBorde, radioDp = 24)
         }
 
+        val manijaTop = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dpAPx(40), dpAPx(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dpAPx(10)
+            }
+            background = crearPastilla(colorBorde, colorBorde, radioDp = 3, grosorBordeDp = 0)
+        }
+        contenedorRaiz.addView(manijaTop)
+
+        // Encabezado ejecutivo del velocímetro
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val iconoBadge = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dpAPx(38), dpAPx(38)).apply { marginEnd = dpAPx(10) }
+            background = crearCirculoDegradado(colorAzulProfundo, colorCian)
+            addView(ImageView(this@MainActivity).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setPadding(dpAPx(8), dpAPx(8), dpAPx(8), dpAPx(8))
+                setImageDrawable(IconoVectorialCntDrawable(TipoIcono.VELOCIMETRO, Color.WHITE))
+            })
+        }
+        val colTitHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
         val tvTitulo = TextView(this).apply {
-            text = "MEDIDOR DE VELOCIDAD EN VIVO • CNT EP"
-            textSize = 12f
+            text = "MEDIDOR DE VELOCIDAD • CNT EP"
+            textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(colorCian)
-            gravity = Gravity.CENTER
+            letterSpacing = 0.05f
+            setTextColor(if (esOscuro) colorCianBrillante else colorAzul)
         }
         val tvRedActual = TextView(this).apply {
-            text = "Conexión activa: ${tvConexionActiva.text}"
+            text = "Enlace activo: ${tvConexionActiva.text}"
             textSize = 10.5f
             setTextColor(colorSubtexto)
+        }
+        colTitHeader.addView(tvTitulo)
+        colTitHeader.addView(tvRedActual)
+
+        val btnEquisVel = TextView(this).apply {
+            text = "✕"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(colorSubtexto)
             gravity = Gravity.CENTER
-            setPadding(0, dpAPx(1), 0, dpAPx(4))
+            layoutParams = LinearLayout.LayoutParams(dpAPx(32), dpAPx(32))
+            background = crearPastilla(colorCaja, colorBorde, radioDp = 16)
+        }
+        instalarEfectoResorte(btnEquisVel)
+        headerRow.addView(iconoBadge)
+        headerRow.addView(colTitHeader)
+        headerRow.addView(btnEquisVel)
+        contenedorRaiz.addView(headerRow)
+
+        // Barra secuencial de 3 fases en vivo: 1. PING -> 2. BAJADA -> 3. SUBIDA
+        val filaFases = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            weightSum = 3f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpAPx(8) }
+        }
+        fun crearChipFase(texto: String): TextView {
+            return TextView(this).apply {
+                text = texto
+                textSize = 8.5f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(colorSubtexto)
+                setPadding(dpAPx(4), dpAPx(4), dpAPx(4), dpAPx(4))
+                background = crearPastilla(colorCaja, colorBorde, radioDp = 9)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dpAPx(3)
+                    marginEnd = dpAPx(3)
+                }
+            }
+        }
+        val chipFasePing = crearChipFase("1. PING")
+        val chipFaseBajada = crearChipFase("2. BAJADA")
+        val chipFaseSubida = crearChipFase("3. SUBIDA")
+        filaFases.addView(chipFasePing)
+        filaFases.addView(chipFaseBajada)
+        filaFases.addView(chipFaseSubida)
+        contenedorRaiz.addView(filaFases)
+
+        fun actualizarChipsFase(faseActiva: Int) {
+            val chips = listOf(chipFasePing, chipFaseBajada, chipFaseSubida)
+            val etiquetas = listOf("1. PING", "2. BAJADA", "3. SUBIDA")
+            chips.forEachIndexed { idx, tv ->
+                val num = idx + 1
+                when {
+                    faseActiva > num -> {
+                        tv.text = "${etiquetas[idx]} ✓"
+                        tv.setTextColor(ContextCompat.getColor(this, R.color.cnt_verde_texto))
+                        tv.background = crearPastilla(
+                            ContextCompat.getColor(this, R.color.cnt_verde_suave),
+                            ContextCompat.getColor(this, R.color.cnt_verde_borde),
+                            radioDp = 9
+                        )
+                    }
+                    faseActiva == num -> {
+                        tv.text = "${etiquetas[idx]} •"
+                        tv.setTextColor(Color.WHITE)
+                        tv.background = crearBotonDegradado(colorAzul, colorCian, radioDp = 9)
+                    }
+                    else -> {
+                        tv.text = etiquetas[idx]
+                        tv.setTextColor(colorSubtexto)
+                        tv.background = crearPastilla(colorCaja, colorBorde, radioDp = 9)
+                    }
+                }
+            }
         }
 
         val vistaVelocimetro = SpeedGaugeView(this, esOscuro).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dpAPx(165)
+                dpAPx(160)
             )
         }
 
@@ -2720,22 +3313,28 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dpAPx(6) }
+            ).apply { topMargin = dpAPx(4) }
         }
 
-        fun crearCajaMetrica(etiqueta: String): Pair<LinearLayout, TextView> {
+        fun crearCajaMetrica(etiqueta: String, colorAcento: Int): Pair<LinearLayout, TextView> {
+            val barraTop = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dpAPx(28), dpAPx(3)).apply {
+                    bottomMargin = dpAPx(4)
+                }
+                background = crearPastilla(colorAcento, colorAcento, radioDp = 2, grosorBordeDp = 0)
+            }
             val tvValor = TextView(this).apply {
                 text = "--"
-                textSize = 13.5f
+                textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorTexto)
                 gravity = Gravity.CENTER
             }
             val tvLbl = TextView(this).apply {
                 text = etiqueta
-                textSize = 8.5f
+                textSize = 8.2f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(colorCian)
+                setTextColor(colorSubtexto)
                 gravity = Gravity.CENTER
             }
             val caja = LinearLayout(this).apply {
@@ -2747,15 +3346,16 @@ class MainActivity : AppCompatActivity() {
                     marginStart = dpAPx(3)
                     marginEnd = dpAPx(3)
                 }
+                addView(barraTop)
                 addView(tvLbl)
                 addView(tvValor)
             }
             return Pair(caja, tvValor)
         }
 
-        val (cajaPing, tvPingValor) = crearCajaMetrica("PING (ms)")
-        val (cajaBajada, tvBajadaValor) = crearCajaMetrica("BAJADA (Mbps)")
-        val (cajaSubida, tvSubidaValor) = crearCajaMetrica("SUBIDA (Mbps)")
+        val (cajaPing, tvPingValor) = crearCajaMetrica("PING (ms)", colorCian)
+        val (cajaBajada, tvBajadaValor) = crearCajaMetrica("BAJADA (Mbps)", colorAzul)
+        val (cajaSubida, tvSubidaValor) = crearCajaMetrica("SUBIDA (Mbps)", colorVerde)
 
         filaMetricas.addView(cajaPing)
         filaMetricas.addView(cajaBajada)
@@ -2784,13 +3384,13 @@ class MainActivity : AppCompatActivity() {
         fun crearCeldaFicha(etiqueta: String, valorInicial: String): Pair<LinearLayout, TextView> {
             val tvTit = TextView(this).apply {
                 text = etiqueta
-                textSize = 8.5f
+                textSize = 8.2f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorSubtexto)
             }
             val tvDato = TextView(this).apply {
                 text = valorInicial
-                textSize = 10.5f
+                textSize = 10.2f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorTexto)
                 maxLines = 2
@@ -2844,6 +3444,7 @@ class MainActivity : AppCompatActivity() {
         val tvVeredicto = TextView(this).apply {
             text = "Preparando prueba multihilo..."
             textSize = 10.5f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorSubtexto)
             gravity = Gravity.CENTER
             setPadding(dpAPx(6), dpAPx(8), dpAPx(6), dpAPx(8))
@@ -2860,7 +3461,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTexto)
             gravity = Gravity.CENTER
-            setPadding(dpAPx(10), dpAPx(10), dpAPx(10), dpAPx(10))
+            setPadding(dpAPx(10), dpAPx(11), dpAPx(10), dpAPx(11))
             background = crearPastilla(colorCaja, colorBorde, radioDp = 14)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dpAPx(5)
@@ -2873,8 +3474,8 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(dpAPx(10), dpAPx(10), dpAPx(10), dpAPx(10))
-            background = crearBotonDegradado(colorAzulProfundo, colorAzul, radioDp = 14)
+            setPadding(dpAPx(10), dpAPx(11), dpAPx(10), dpAPx(11))
+            background = crearBotonDegradado(colorAzulProfundo, colorCian, radioDp = 14)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dpAPx(5)
             }
@@ -2886,8 +3487,6 @@ class MainActivity : AppCompatActivity() {
         filaBotones.addView(btnCerrar)
         filaBotones.addView(btnIniciar)
 
-        contenedorRaiz.addView(tvTitulo)
-        contenedorRaiz.addView(tvRedActual)
         contenedorRaiz.addView(vistaVelocimetro)
         contenedorRaiz.addView(filaMetricas)
         contenedorRaiz.addView(cajaFichaTecnica)
@@ -2895,12 +3494,16 @@ class MainActivity : AppCompatActivity() {
         contenedorRaiz.addView(filaBotones)
 
         dialogo.setContentView(contenedorRaiz)
-        dialogo.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        dialogo.window?.setDimAmount(0.68f)
-        dialogo.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.93f).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        dialogo.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setDimAmount(0.66f)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            attributes = attributes.apply { y = dpAPx(12) }
+            setLayout(
+                (resources.displayMetrics.widthPixels * 0.95f).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
 
         val cancelado = AtomicBoolean(false)
         val ejecutando = AtomicBoolean(false)
@@ -2911,13 +3514,14 @@ class MainActivity : AppCompatActivity() {
             tvPingValor.text = "--"
             tvBajadaValor.text = "--"
             tvSubidaValor.text = "--"
+            actualizarChipsFase(0)
             vistaVelocimetro.reiniciar()
             tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
         }
 
         fun lanzarPruebaReal() {
             val fichaActualizada = construirFichaTecnicaEnlace()
-            tvRedActual.text = "Conexión activa: ${tvConexionActiva.text}"
+            tvRedActual.text = "Enlace activo: ${tvConexionActiva.text}"
             tvFichaEquipo.text = fichaActualizada.equipo
             tvFichaServicio.text = fichaActualizada.tipoServicio
             tvFichaCanal.text = fichaActualizada.canalBanda
@@ -2949,7 +3553,8 @@ class MainActivity : AppCompatActivity() {
             tvPingValor.text = "..."
             tvBajadaValor.text = "--"
             tvSubidaValor.text = "--"
-            tvVeredicto.text = "Calibrando latencia de red (Ping)..."
+            actualizarChipsFase(1)
+            tvVeredicto.text = "Paso 1/3 • Calibrando latencia de red (Ping)..."
             vistaVelocimetro.actualizarEstado(0f, "Midiendo Ping...", esSubida = false)
 
             ejecutorRed.execute {
@@ -2958,8 +3563,9 @@ class MainActivity : AppCompatActivity() {
 
                 handlerUI.post {
                     tvPingValor.text = if (pingMs > 0) "$pingMs ms" else "N/D"
+                    actualizarChipsFase(2)
                     vistaVelocimetro.actualizarEstado(0f, "Descarga (4 hilos)...", esSubida = false)
-                    tvVeredicto.text = "Midiendo velocidad real de bajada..."
+                    tvVeredicto.text = "Paso 2/3 • Midiendo velocidad real de bajada..."
                 }
 
                 val bajadaMbps = medirDescargaMultihiloMbps(cancelado) { mbpsVivo ->
@@ -2974,8 +3580,9 @@ class MainActivity : AppCompatActivity() {
 
                 handlerUI.post {
                     tvBajadaValor.text = String.format(Locale.US, "%.1f", bajadaMbps)
+                    actualizarChipsFase(3)
                     vistaVelocimetro.actualizarEstado(0f, "Subida confirmada...", esSubida = true)
-                    tvVeredicto.text = "Midiendo caudal real de subida..."
+                    tvVeredicto.text = "Paso 3/3 • Midiendo caudal real de subida..."
                 }
 
                 val subidaMbps = medirSubidaConfirmadaMbps(cancelado) { mbpsVivo ->
@@ -2992,8 +3599,9 @@ class MainActivity : AppCompatActivity() {
                     ejecutando.set(false)
                     btnIniciar.text = "Repetir Test"
                     btnIniciar.alpha = 1f
+                    actualizarChipsFase(4)
                     tvSubidaValor.text = String.format(Locale.US, "%.1f", subidaMbps)
-                    vistaVelocimetro.actualizarEstado(bajadaMbps, "Prueba completada", esSubida = false)
+                    vistaVelocimetro.actualizarEstado(bajadaMbps, "Prueba completada ✓", esSubida = false)
                     tvSubVelocidad.text = SUBTITULO_VELOCIDAD_LIMPIO
 
                     tvVeredicto.text = when {
@@ -3008,6 +3616,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnIniciar.setOnClickListener { lanzarPruebaReal() }
+        btnEquisVel.setOnClickListener {
+            limpiarEstadoVelocimetro()
+            dialogo.dismiss()
+        }
         btnCerrar.setOnClickListener {
             limpiarEstadoVelocimetro()
             dialogo.dismiss()
@@ -3016,14 +3628,13 @@ class MainActivity : AppCompatActivity() {
             limpiarEstadoVelocimetro()
         }
 
-        contenedorRaiz.scaleX = 0.92f
-        contenedorRaiz.scaleY = 0.92f
+        contenedorRaiz.translationY = dpAPx(70).toFloat()
         contenedorRaiz.alpha = 0f
         dialogo.show()
         contenedorRaiz.animate()
-            .scaleX(1f).scaleY(1f).alpha(1f)
-            .setDuration(220L)
-            .setInterpolator(OvershootInterpolator(1.25f))
+            .translationY(0f).alpha(1f)
+            .setDuration(240L)
+            .setInterpolator(DecelerateInterpolator(1.6f))
             .start()
 
         lanzarPruebaReal()
@@ -3258,13 +3869,13 @@ class MainActivity : AppCompatActivity() {
 
         if (!hayRed) {
             mostrarModalCorporativo(
-                insignia = "ASISTENTE VIRTUAL NEVA • CNT EP",
+                insignia = "ASISTENTE VIRTUAL • CNT EP",
                 titulo = "Conexión necesaria para Chatear",
-                subtitulo = "Tu teléfono aún no tiene salida activa a Internet para conectar con el asistente en línea.",
+                subtitulo = "Tu teléfono aún no tiene salida activa a Internet para abrir el portal oficial cnt.com.ec.",
                 icono = TipoIcono.ROBOT,
                 filasDatos = listOf(
                     FilaDatoModal("Con Datos Móviles", "Toca primero 'Configurar APN / eSIM' o 'Refrescar Red'"),
-                    FilaDatoModal("Con Wi-Fi", "Conéctate a una red Wi-Fi para conversar con NEVA 24/7")
+                    FilaDatoModal("Con Wi-Fi", "Conéctate a una red Wi-Fi para interactuar con el Bot CNT")
                 ),
                 botones = listOf(
                     AccionModal("Configurar APN CNT", EstiloBotonModal.PRIMARIO_AZUL) { mostrarAsistenteApnCorporativo() },
@@ -3304,7 +3915,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 setImageDrawable(IconoVectorialCntDrawable(TipoIcono.ROBOT, Color.WHITE))
             }
-            layoutParams = LinearLayout.LayoutParams(dpAPx(32), dpAPx(32)).apply { marginEnd = dpAPx(9) }
+            layoutParams = LinearLayout.LayoutParams(dpAPx(30), dpAPx(30)).apply { marginEnd = dpAPx(8) }
         }
 
         val colTitulos = LinearLayout(this).apply {
@@ -3312,59 +3923,16 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         colTitulos.addView(TextView(this).apply {
-            text = "Asistente Virtual NEVA"
-            textSize = 14f
+            text = "Asistente CNT • cnt.com.ec"
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
         colTitulos.addView(TextView(this).apply {
-            text = "En línea 24/7 • Diagnóstico copiado para pegar"
-            textSize = 10f
+            text = "Toca el botcito abajo a la derecha para iniciar"
+            textSize = 9.5f
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cnt_celeste_suave))
         })
-
-        val btnExterno = TextView(this).apply {
-            text = "Navegador ↗"
-            textSize = 10.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dpAPx(9), dpAPx(5), dpAPx(9), dpAPx(5))
-            background = crearPastilla(colorAzul, colorCian, radioDp = 10)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dpAPx(8) }
-            setOnClickListener { abrirEnlaceExterno(URL_CHATBOT_NEVA) }
-        }
-
-        val btnCerrarChat = TextView(this).apply {
-            text = "✕"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dpAPx(34), dpAPx(34))
-            background = crearPastilla(
-                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_fondo),
-                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_borde),
-                radioDp = 17
-            )
-            setOnClickListener { dialogoChat.dismiss() }
-        }
-
-        barraSuperior.addView(iconoHeader)
-        barraSuperior.addView(colTitulos)
-        barraSuperior.addView(btnExterno)
-        barraSuperior.addView(btnCerrarChat)
-
-        val barraProgreso = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpAPx(3))
-        }
-
-        val marcoChat = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
 
         val webView = WebView(this).apply {
             isFocusable = true
@@ -3380,14 +3948,129 @@ class MainActivity : AppCompatActivity() {
                 databaseEnabled = true
                 javaScriptCanOpenWindowsAutomatically = true
                 loadsImagesAutomatically = true
-                useWideViewPort = false
-                loadWithOverviewMode = false
+                useWideViewPort = true
+                loadWithOverviewMode = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 userAgentString = userAgentString.replace("; wv", "")
             }
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+        val scriptDestacarBot = """
+            (function() {
+              try {
+                // 1. Aceptar banner de cookies si está tapando al bot en pantalla móvil
+                var botones = document.querySelectorAll('button, a, input[type="button"]');
+                for (var b = 0; b < botones.length; b++) {
+                  var txt = (botones[b].innerText || botones[b].value || '').trim().toLowerCase();
+                  if (txt === 'aceptar todas' || txt === 'aceptar' || txt.indexOf('aceptar todas') !== -1) {
+                    botones[b].click();
+                    break;
+                  }
+                }
+
+                // 2. Inyectar estilo de halo pulsante para destacar al botcito CNT
+                if (!document.getElementById('cnt-bot-halo-css')) {
+                  var st = document.createElement('style');
+                  st.id = 'cnt-bot-halo-css';
+                  st.innerHTML = '@keyframes cntHaloBot{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,159,227,0.9)}70%{transform:scale(1.07);box-shadow:0 0 0 14px rgba(0,159,227,0)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,159,227,0)}}.cnt-bot-resaltado{z-index:2147483647!important;animation:cntHaloBot 1.6s infinite!important;border-radius:999px!important;}';
+                  (document.head || document.documentElement).appendChild(st);
+                }
+
+                // 3. Localizar el ícono del robot/asistente flotante en cnt.com.ec
+                var selectores = 'img[src*="robot" i], img[alt*="robot" i], img[alt*="bot" i], img[src*="eva" i], img[src*="chat" i], [class*="robot" i], [id*="chat" i], [class*="chat-widget" i], iframe[src*="bot" i], iframe[src*="ia.cnt" i]';
+                var candidatos = document.querySelectorAll(selectores);
+                var elegido = null;
+                for (var i = 0; i < candidatos.length; i++) {
+                  var el = candidatos[i];
+                  var r = el.getBoundingClientRect();
+                  if (r.width >= 34 && r.width <= 240 && r.height >= 34 && r.height <= 240) {
+                    elegido = el;
+                  }
+                }
+                if (elegido) {
+                  elegido.classList.add('cnt-bot-resaltado');
+                  try { elegido.scrollIntoView({ behavior: 'smooth', block: 'end' }); } catch(e) {}
+                  return 'BOT_DESTACADO';
+                }
+                return 'BOT_PENDIENTE';
+              } catch(e) {
+                return 'ERR';
+              }
+            })();
+        """.trimIndent()
+
+        val btnUbicarBot = TextView(this).apply {
+            text = "Ver Bot"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(dpAPx(8), dpAPx(5), dpAPx(8), dpAPx(5))
+            background = crearPastilla(
+                ContextCompat.getColor(this@MainActivity, R.color.cnt_verde_whatsapp),
+                ContextCompat.getColor(this@MainActivity, R.color.cnt_verde_borde),
+                radioDp = 10
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dpAPx(6) }
+            setOnClickListener {
+                webView.evaluateJavascript(scriptDestacarBot) { res ->
+                    if (res?.contains("BOT_DESTACADO") == true) {
+                        Toast.makeText(this@MainActivity, "Toca el botcito resaltado para iniciar el chat", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Desliza hacia abajo a la derecha para tocar el bot CNT", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        instalarEfectoResorte(btnUbicarBot)
+
+        val btnExterno = TextView(this).apply {
+            text = "Chrome ↗"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(dpAPx(8), dpAPx(5), dpAPx(8), dpAPx(5))
+            background = crearPastilla(colorAzul, colorCian, radioDp = 10)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dpAPx(6) }
+            setOnClickListener { abrirEnlaceExterno(URL_PORTAL_CNT_BOT) }
+        }
+
+        val btnCerrarChat = TextView(this).apply {
+            text = "✕"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dpAPx(33), dpAPx(33))
+            background = crearPastilla(
+                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_fondo),
+                ContextCompat.getColor(this@MainActivity, R.color.cnt_cristal_borde),
+                radioDp = 16
+            )
+            setOnClickListener { dialogoChat.dismiss() }
+        }
+
+        barraSuperior.addView(iconoHeader)
+        barraSuperior.addView(colTitulos)
+        barraSuperior.addView(btnUbicarBot)
+        barraSuperior.addView(btnExterno)
+        barraSuperior.addView(btnCerrarChat)
+
+        val barraProgreso = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpAPx(3))
+        }
+
+        val marcoChat = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
 
         val panelCargaChat = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3397,7 +4080,7 @@ class MainActivity : AppCompatActivity() {
         }
         val spinnerChat = ProgressBar(this)
         val tvEstadoChat = TextView(this).apply {
-            text = "Iniciando conversación con NEVA..."
+            text = "Abriendo portal oficial cnt.com.ec y ubicando el bot..."
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#0F172A"))
@@ -3405,7 +4088,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dpAPx(12), 0, dpAPx(8))
         }
         val btnAbrirChromeChat = TextView(this).apply {
-            text = "Continuar Chat en Chrome"
+            text = "Abrir cnt.com.ec en Chrome"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -3414,27 +4097,12 @@ class MainActivity : AppCompatActivity() {
             background = crearBotonDegradado(colorNoche, colorCian, radioDp = 13)
             setOnClickListener {
                 dialogoChat.dismiss()
-                abrirEnlaceExterno(URL_CHATBOT_NEVA)
+                abrirEnlaceExterno(URL_PORTAL_CNT_BOT)
             }
         }
         panelCargaChat.addView(spinnerChat)
         panelCargaChat.addView(tvEstadoChat)
         panelCargaChat.addView(btnAbrirChromeChat)
-
-        val scriptAperturaSegura = """
-            (function() {
-              try {
-                var cajaTexto = document.querySelector('input[placeholder*="consulta"], textarea[placeholder*="consulta"], input[type="text"]');
-                if (!cajaTexto) {
-                  var disparador = document.querySelector('.cipher-robot-img, img[alt*="Robot"], img[src*="robot"]');
-                  if (disparador) {
-                    disparador.click();
-                    if (disparador.parentElement) disparador.parentElement.click();
-                  }
-                }
-              } catch(e) {}
-            })();
-        """.trimIndent()
 
         var chatListo = false
         val timeoutChat = Runnable {
@@ -3464,11 +4132,6 @@ class MainActivity : AppCompatActivity() {
                     abrirEnlaceExterno(destino.toString())
                     return true
                 }
-                val host = destino.host.orEmpty().lowercase()
-                if (!host.contains("cnt.gob.ec") && !host.contains("cnt.com.ec")) {
-                    abrirEnlaceExterno(destino.toString())
-                    return true
-                }
                 return false
             }
 
@@ -3476,8 +4139,14 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 chatListo = true
                 panelCargaChat.visibility = View.GONE
-                view?.evaluateJavascript(scriptAperturaSegura, null)
-                handlerUI.postDelayed({ view?.evaluateJavascript(scriptAperturaSegura, null) }, 800L)
+                val retrasos = listOf(500L, 1600L, 3000L)
+                for (ms in retrasos) {
+                    handlerUI.postDelayed({
+                        if (dialogoChat.isShowing) {
+                            webView.evaluateJavascript(scriptDestacarBot, null)
+                        }
+                    }, ms)
+                }
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
@@ -3485,7 +4154,7 @@ class MainActivity : AppCompatActivity() {
                     spinnerChat.visibility = View.GONE
                     panelCargaChat.alpha = 1f
                     panelCargaChat.visibility = View.VISIBLE
-                    tvEstadoChat.text = "Tu red restringió el visor interno.\nPuedes abrir el Asistente NEVA directamente en Chrome."
+                    tvEstadoChat.text = "Tu red restringió el visor interno.\nPuedes abrir cnt.com.ec directamente en Chrome."
                     btnAbrirChromeChat.visibility = View.VISIBLE
                 }
             }
@@ -3495,7 +4164,7 @@ class MainActivity : AppCompatActivity() {
                 spinnerChat.visibility = View.GONE
                 panelCargaChat.alpha = 1f
                 panelCargaChat.visibility = View.VISIBLE
-                tvEstadoChat.text = "Para validar el certificado institucional en este equipo, continúa el chat en Chrome."
+                tvEstadoChat.text = "Para validar el certificado institucional en este equipo, continúa en Chrome."
                 btnAbrirChromeChat.visibility = View.VISIBLE
             }
         }
@@ -3528,9 +4197,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         dialogoChat.show()
-        handlerUI.postDelayed(timeoutChat, 5000L)
+        handlerUI.postDelayed(timeoutChat, 5500L)
         webView.requestFocus(View.FOCUS_DOWN)
-        webView.loadUrl(URL_CHATBOT_NEVA)
+        webView.loadUrl(URL_PORTAL_CNT_BOT)
     }
 
     // ================= UTILIDADES Y POLÍTICA DE PRIVACIDAD =================
@@ -3653,7 +4322,7 @@ class MainActivity : AppCompatActivity() {
     private fun construirTextoReporte(): String {
         return """
             DIAGNÓSTICO EXPRESS CNT EP
-            • Equipo: ${tvModeloDispositivo.text}
+            • Equipo: ${tvModeloDispositivo.text} (${tvOsDispositivo.text})
             • Bandejas / Operador: ${tvOperador.text}
             • Estado SIM/eSIM: ${tvEstadoSim.text}
             • Tecnología: ${tvTecnologiaRed.text}
