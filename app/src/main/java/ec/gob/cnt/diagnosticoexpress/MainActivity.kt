@@ -1640,19 +1640,14 @@ class MainActivity : AppCompatActivity() {
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !modoOscuroActivo
 
         val iconoObjetivo = if (modoOscuroActivo) TipoIcono.SOL else TipoIcono.LUNA
-        val colorThumb = if (modoOscuroActivo) {
-            ContextCompat.getColor(this, R.color.cnt_azul_noche)
-        } else {
-            ContextCompat.getColor(this, R.color.cnt_blanco)
-        }
         val colorIconoSwitch = if (modoOscuroActivo) {
-            Color.parseColor("#FBBF24")
-        } else {
-            ContextCompat.getColor(this, R.color.cnt_azul_profundo)
-        }
-        cardThumbTema.setCardBackgroundColor(colorThumb)
-        ivIconoTema.setImageDrawable(IconoVectorialCntDrawable(iconoObjetivo, colorIconoSwitch))
-        tvEtiquetaTema.text = if (modoOscuroActivo) "MODO CLARO" else "MODO OSCURO"
+          Color.parseColor("#FBBF24")
+      } else {
+          Color.WHITE
+      }
+      cardThumbTema.setCardBackgroundColor(Color.TRANSPARENT)
+      ivIconoTema.setImageDrawable(IconoVectorialCntDrawable(iconoObjetivo, colorIconoSwitch))
+      tvEtiquetaTema.text = if (modoOscuroActivo) "MODO CLARO" else "MODO OSCURO"
     }
 
     private fun configurarAccionesYResortes() {
