@@ -1414,7 +1414,6 @@ class MainActivity : AppCompatActivity() {
             grosorBordeDp = 1
         )
         layoutCapsulaEstadoHeader.background = null
-        )
 
         // Estilo limpio del botón de velocidad (50% ancho) sin texto extra "MEDIR"
 
@@ -1641,13 +1640,13 @@ class MainActivity : AppCompatActivity() {
 
         val iconoObjetivo = if (modoOscuroActivo) TipoIcono.SOL else TipoIcono.LUNA
         val colorIconoSwitch = if (modoOscuroActivo) {
-          Color.parseColor("#FBBF24")
-      } else {
-          Color.WHITE
-      }
-      cardThumbTema.setCardBackgroundColor(Color.TRANSPARENT)
-      ivIconoTema.setImageDrawable(IconoVectorialCntDrawable(iconoObjetivo, colorIconoSwitch))
-      tvEtiquetaTema.text = if (modoOscuroActivo) "MODO CLARO" else "MODO OSCURO"
+            Color.parseColor("#FBBF24")
+        } else {
+            Color.WHITE
+        }
+        cardThumbTema.setCardBackgroundColor(Color.TRANSPARENT)
+        ivIconoTema.setImageDrawable(IconoVectorialCntDrawable(iconoObjetivo, colorIconoSwitch))
+        tvEtiquetaTema.text = if (modoOscuroActivo) "MODO CLARO" else "MODO OSCURO"
     }
 
     private fun configurarAccionesYResortes() {
