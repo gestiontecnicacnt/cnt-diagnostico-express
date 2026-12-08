@@ -1413,11 +1413,7 @@ class MainActivity : AppCompatActivity() {
             radioDp = 7,
             grosorBordeDp = 1
         )
-        layoutCapsulaEstadoHeader.background = crearPastilla(
-            ContextCompat.getColor(this, R.color.cnt_azul_noche),
-            ContextCompat.getColor(this, R.color.cnt_celeste_brillante),
-            radioDp = 11,
-            grosorBordeDp = 1
+        layoutCapsulaEstadoHeader.background = null
         )
 
         // Estilo limpio del botón de velocidad (50% ancho) sin texto extra "MEDIR"
